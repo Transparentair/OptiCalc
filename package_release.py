@@ -7,7 +7,10 @@ out = Path("releases")
 out.mkdir(exist_ok=True)
 dist = Path("dist/OptiCalc")
 doc = Path("docs")
-release = out / "OptiCalc-1.2-Win64.zip"
+version = Path("VERSION").read_text(encoding="utf-8").strip()
+if not version:
+    raise SystemExit("VERSION must not be empty")
+release = out / f"OptiCalc-{version}-Win64.zip"
 
 
 def _pack(archive, pairs):
@@ -55,7 +58,7 @@ with tempfile.TemporaryDirectory(prefix="光学验证") as tmp:
     (doc / "release.txt").write_text(report, "utf8")
     r.check_returncode()
 _pack(
-    out / "OptiCalc-1.2-Source.zip",
+    out / f"OptiCalc-{version}-Source.zip",
     [
         (p, p)
         for p in Path(".").rglob("*")
@@ -74,7 +77,7 @@ _pack(
     ],
 )
 
-source = out / "OptiCalc-1.2-Source.zip"
+source = out / f"OptiCalc-{version}-Source.zip"
 for archive in (release, source):
     with zipfile.ZipFile(archive) as z:
         assert not any(name.endswith("PROMPT_v1.2.md") for name in z.namelist())

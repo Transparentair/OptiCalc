@@ -87,7 +87,7 @@ class Window(QMainWindow):
         nav = QVBoxLayout(left)
         nav.setSpacing(3)
         nav.addWidget(label("  OptiCalc", "brand"))
-        nav.addWidget(label("   光学工程工具箱   /   1.2", "sub"))
+        nav.addWidget(label("   光学工程工具箱   /   1.2.0", "sub"))
         nav.addSpacing(15)
         self.stack = QStackedWidget()
         for name in [

@@ -1,9 +1,9 @@
-OptiCalc-1.2-Win64.zip
+OptiCalc-1.2.0-Win64.zip
 ZIP CRC verified. Extracted into a fresh Chinese path. PATH = C:\Windows\System32;C:\Windows
 OptiCalc.exe --verify
 Exit code = 0
-Elapsed incl. GUI checks = 6.839 s
-OptiCalc-1.2-Win64.zip  68052109 bytes  CRC OK
-SHA256  943f3fe618d72eeccce9f0d251c14c3dac2819544e96deba7e858676d7254310
-OptiCalc-1.2-Source.zip  1035758 bytes  CRC OK
-SHA256  cb21ce86ca8047628cbb135121645b88d210d7e78a64332297f147d143fe3664
+Elapsed incl. GUI checks = 6.711 s
+OptiCalc-1.2.0-Win64.zip  68052111 bytes  CRC OK
+SHA256  89832c3508a416298fcb9eb01608ee1affc13782a382c08533fa984db55d3c6a
+OptiCalc-1.2.0-Source.zip  1035955 bytes  CRC OK
+SHA256  22757cf9f8fd8d7d872f7c2c59123478cb42efb7b2c638adabf15b4b431fddf3
