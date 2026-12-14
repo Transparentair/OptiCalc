@@ -1,0 +1,7 @@
+OptiCalc includes dynamically linked Qt 6, PySide6 Essentials and Shiboken 6.8.3.
+Copyright The Qt Company Ltd. and contributors. LGPL v3. See accompanying LGPL and GPL texts.
+These libraries may be replaced with compatible builds. Reverse engineering for debugging modifications to these libraries is permitted.
+Source archives and project references:
+https://download.qt.io/archive/qt/6.8/6.8.3/single/
+https://code.qt.io/cgit/pyside/pyside-setup.git/tree/?h=v6.8.3
+https://www.qt.io/licensing/open-source-lgpl-obligations

@@ -1,0 +1,364 @@
+"""注册表中模式为独立已知量的有序元组，未列入任何模式的字段只读。"""
+
+from dataclasses import dataclass
+from itertools import combinations, product
+from typing import Callable
+import math
+from core.optics import aperture, detector, reciprocal, sphere, triangle, trig
+from core import design
+from core.units import L, A
+from core.fabrication import fabrication
+
+
+@dataclass
+class Module:
+    title: str
+    category: str
+    labels: dict[str, tuple[str, str]]
+    modes: list[tuple]
+    seed: dict
+    solve: Callable
+    formula: str
+    note: str
+    models: tuple = ()
+    presets: tuple[tuple[str, str, str], ...] = ()
+
+
+REG = {}
+INFINITE = frozenset("R R1 R2 Ra Rb Rmin f f1 f2 BFL FFL TTL fts".split())
+
+
+def register(
+    key: str,
+    title: str,
+    category: str,
+    fields: str,
+    modes: list,
+    seed: dict,
+    solve: Callable,
+    formula: str,
+    note: str,
+    models: tuple = (),
+    presets: tuple = (),
+) -> None:
+    """以唯一键注册模块。字段格式为 键:中文名:单位；求解器接受内部量字典与模型序号。"""
+    labels = {}
+    for line in fields.split():
+        k, name, u = line.split(":")
+        labels[k] = (name, u)
+    if key in REG or set(seed) != set(modes[0]):
+        raise ValueError(key)
+    REG[key] = Module(
+        title,
+        category,
+        labels,
+        [tuple(x) for x in modes],
+        seed,
+        solve,
+        formula,
+        note,
+        models,
+        presets,
+    )
+
+
+def calculate(key: str, values: dict, model: int = 0) -> dict:
+    """检查模式、有限值和溢出，返回含全部已知量的结果。允许平面与无焦极限。"""
+    mod = REG[key]
+    if not any(set(values) == set(t) for t in mod.modes):
+        raise ValueError("已知量不足或冲突")
+    if any(
+        not math.isfinite(x) and not (k in INFINITE and math.isinf(x))
+        for k, x in values.items()
+    ):
+        raise ValueError("输入超出范围")
+    out = mod.solve(values, model)
+    for k, x in out.items():
+        if (
+            k != "solutions"
+            and x is not None
+            and not (k in INFINITE and math.isinf(x))
+            and not math.isfinite(x)
+        ):
+            raise ValueError("计算结果溢出")
+    return out | values
+
+
+def _convert(v, i):
+    return dict.fromkeys((A, L)[i], next(iter(v.values())))
+
+
+def _curve(v, i):
+    return dict(C=reciprocal(v["R"], True)) if "R" in v else dict(R=reciprocal(v["C"]))
+
+
+rc = "R:曲率半径_R:mm C:曲率_C:mm⁻¹"
+register(
+    "curve",
+    "曲率与曲率半径",
+    "镜片几何",
+    rc,
+    ["R", "C"],
+    dict(R=100.0),
+    _curve,
+    "C = 1 / R",
+    "光轴向右为正。曲率中心在顶点右侧时 R 为正。平面可输入 INF、∞ 或 C = 0。",
+)
+register(
+    "angle",
+    "角度转换",
+    "角度转换",
+    " ".join(
+        f"{k}:{n}:{k}"
+        for k, n in zip(A, "角度 弧度 毫弧度 微弧度 角分 角秒 度分秒".split())
+    ),
+    [(k,) for k in A],
+    {"°": 30.0},
+    lambda v, i: _convert(v, 0),
+    "π rad = 180°\n1° = 60′ = 3600″",
+    "含 pi 且省略单位时按弧度解析。DMS 的负号作用于整个角度，可输入 -0°15′20″。",
+    presets=tuple(
+        ("°", f"{a}°", str(a)) for a in (0, 15, 30, 45, 60, 90, 180, 270, 360)
+    ),
+)
+register(
+    "trig",
+    "三角函数与反函数",
+    "三角函数",
+    "A:角度_θ:° rad:弧度:rad sin:sin: cos:cos: tan:tan: x:坐标_X: y:坐标_Y:",
+    [("A",), ("rad",), ("sin",), ("cos",), ("tan",), ("x", "y")],
+    dict(A=30.0),
+    lambda v, i: trig({"A": v["rad"]} if "rad" in v else v),
+    "tan θ = sin θ / cos θ\nθ = atan2(y, x)",
+    "arcsin ∈ [−90°, 90°]，arccos ∈ [0°, 180°]，arctan ∈ (−90°, 90°)。角度模式下 X、Y 为单位圆投影。坐标模式保留原始坐标。一周解按 [0°, 360°) 列出，360° 与 0° 重合。",
+)
+register(
+    "triangle",
+    "直角三角形",
+    "基础数学",
+    "a:水平边_a:mm b:高度差_b:mm h:斜边_h:mm A:倾角_α:° B:余角_β:° k:斜率_k:",
+    list(combinations("abh", 2)) + list(product("abh", "ABk")),
+    dict(a=3.0, b=4.0),
+    triangle,
+    "h² = a² + b²\nk = b / a = tan α",
+    "普通模式取正边长与锐角。有向模式下 b、α、k 向下为负，β 保持正值。须给定至少一个带方向的量。",
+    ("普通三角形", "有向坡度"),
+)
+register(
+    "length",
+    "长度转换",
+    "基础数学",
+    " ".join(f"{k}:{n}:{k}" for k, n in zip(L, "毫米 厘米 米 微米 纳米 英寸".split())),
+    [(k,) for k in L],
+    dict(mm=1.0),
+    lambda v, i: _convert(v, 1),
+    "1 inch = 25.4 mm\n1 mm = 1000 μm",
+    "支持正负长度。数值可带单位，例如 532nm、0.6328um。图示为各单位下绝对读数的十进数量级。",
+)
+register(
+    "sag",
+    "球面矢高",
+    "镜片几何",
+    rc
+    + " D:通光直径_D:mm r:半口径_r:mm z:矢高_z:mm normal:边缘法线角:° ratio:陡度比_r/|R|:",
+    list(product("RC", "Dr")) + list(product("RCDr", "z")),
+    dict(R=100.0, D=100.0),
+    lambda v, i: sphere(v),
+    "z = Cr² / (1 + √(1 − C²r²))\nR = (r² + z²) / (2z)\nu = |r / R| = sin θ    θ = asin u",
+    "D = 2r。近顶点分支要求 |z| ≤ r ≤ |R|，矢高随半径取符号。陡度比 u = r/|R| = sin θ：常规易加工/镀膜友好 ≤ 0.5–0.6（θ ≤ 30°–37°）；> 0.65–0.7 抛光、干涉检验与镀膜难度显著上升（CaF2 等软脆晶体尤甚）。",
+)
+base_lens = ("R1", "R2", "D", "CA", "d1", "d2", "rho")
+register(
+    "fabrication",
+    "镜片加工",
+    "镜片几何",
+    """R1:前表面_R1:mm R2:后表面_R2:mm D:机械外径_D:mm CA:通光直径_CA:mm CT:中心厚度_CT:mm ET:边缘厚度_ET:mm
+ d1:前夹头_d1:mm d2:后夹头_d2:mm K:定心系数_K: clamp:接触法线夹角:°
+ angle1:前缘陡度角:° angle2:后缘陡度角:° slope1:前缘斜率绝对值: slope2:后缘斜率绝对值: ratio1:前缘陡度比: ratio2:后缘陡度比:
+ caAngle1:通光边角_前:° caAngle2:通光边角_后:° caRatio1:通光陡度比_前: caRatio2:通光陡度比_后: z1:前面矢高:mm z2:后面矢高:mm clearT:通光边厚:mm minT:最小厚度:mm land:单侧留边:mm aspect:外径_/_中厚: edgeAspect:外径_/_边厚:
+ rho:玻璃密度:g/cm³ volume:净体积:cm³ mass:估计质量:g""",
+    [base_lens + ("CT",), base_lens + ("ET",)],
+    dict(R1=80.0, R2=-120.0, D=50.0, CA=46.0, CT=10.0, d1=44.0, d2=44.0, rho=2.5),
+    fabrication,
+    "ET = CT + z₂ − z₁\nK = |d₁/R₁ − d₂/R₂| / 4\nu = r / |R| = sin θ    |z′| = tan θ",
+    "光轴向右，双凸取 R1 正、R2 负，平面填 INF。陡度按外径与通光口径分别计算。参考范围（视材料与工厂工艺调整）：\n• 陡度比 r/|R|：常规 ≤ 0.5–0.6（θ ≤ 30°–37°），> 0.65–0.7 抛光、干涉检验、定心与宽带/深紫外镀膜难度显著上升\n• 定心系数 K：≥ 0.15 机械自定心可靠，0.07–0.15 过渡区，< 0.07 建议光学定心\n• 径厚比 D/CT：常规 ≤ 8–10，> 15 属易变形薄片；边厚 ET 常取 ≥ 1.5–2 mm，单侧留边常取 ≥ 1–2 mm（小口径可至 0.5 mm）\n体积不扣倒角，密度请按实际材料修改。",
+)
+register(
+    "aperture",
+    "焦距、口径与 F 数",
+    "几何光学",
+    "f:有效焦距_f:mm P:入瞳直径_D:mm N:标称_F#: M:倍率绝对值: W:工作_F#:",
+    [tuple(s + "M") for s in ["fP", "fN", "PN", "fW", "PW"]],
+    dict(f=2000.0, P=100.0, M=0.0),
+    lambda v, i: aperture(v),
+    "N = f / D\nNw ≈ N (1 + |m|)",
+    "D 为入瞳直径。空气中近轴、实像倒立、瞳倍率 1 模型。无限远取倍率 0，有限共轭请输入实际倍率绝对值。常规成像常见 F/1.4–F/8，< F/1.2 像差敏感，> F/11 衍射逐渐主导。",
+)
+camera = """nx:水平像素:px ny:垂直像素:px px:像元_X:μm py:像元_Y:μm f:有效焦距_f:mm P:入瞳直径_D:mm L:物距_L:m
+w:靶面宽:mm height:靶面高:mm diag:对角线:mm H:水平全视场:° H2:水平半视场:° V:垂直全视场:° V2:垂直半视场:° T:对角全视场:° T2:对角半视场:°
+ix:中心_IFOV_X:μrad iy:中心_IFOV_Y:μrad ax:像元角分辨_X:″ ay:像元角分辨_Y:″ fx:Nyquist_X:lp/mm fy:Nyquist_Y:lp/mm
+cw:覆盖宽:m ch:覆盖高:m gx:GSD_X:mm gy:GSD_Y:mm N:标称_F#: image:投影距离:mm"""
+register(
+    "camera",
+    "探测器与视场",
+    "探测器与视场",
+    camera,
+    [
+        ("nx", "ny", "px", "py", "P", "L", k)
+        for k in "f H V T H2 V2 T2 ix iy ax ay cw ch gx gy N".split()
+    ]
+    + [("nx", "ny", "py", "P", "L", "f", k) for k in ("w", "fx")]
+    + [("nx", "ny", "px", "P", "L", "f", k) for k in ("height", "fy")],
+    dict(nx=1280.0, ny=1024.0, px=0.005, py=0.005, P=100.0, L=4000000.0, f=2000.0),
+    detector,
+    "FOV = 2 atan(s / 2v)\nFN = 1 / (2p)    GSD = Lp / v\nv = f  或  fL / (L − f)",
+    "无畸变直线投影，L 自物方主平面起算。远场要求 L ≫ f，有限共轭取薄透镜且 L > f。角分辨为中心像元张角，不含衍射。改视场、IFOV、覆盖、GSD 或 F 数反求焦距。改靶宽高或 Nyquist 反求像元。",
+    ("远场近似", "有限共轭 · 薄透镜"),
+)
+
+register(
+    "steepness",
+    "陡度与曲率控制边界",
+    "镜片几何",
+    """D:口径_D:mm r:半口径_r:mm u:陡度比_r/|R|: theta:边缘法线角_θ:° slope:边缘斜率_|z′|: fts:标准镜上限_F#TS: Rmin:最小半径_|R|min:mm Cmax:最大曲率_|C|max:mm⁻¹ zmax:最大矢高_|z|max:mm""",
+    list(product(("D", "r"), ("u", "theta", "slope", "fts", "Rmin", "Cmax")))
+    + list(product(("Rmin", "Cmax"), ("u", "theta", "slope", "fts"))),
+    dict(D=50.0, u=0.55),
+    design.steepness,
+    "u = sin θ = r / |R|min\n|C|max = u / r    F#TS = 0.5 / u",
+    "曲率允许范围为 ±Cmax。绿区 ≤ 0.55，橙区至 0.70，红区 > 0.70。工艺阈值仅供参考。",
+    presets=(
+        ("u", "0.45 DUV", "0.45"),
+        ("u", "0.55 常规", "0.55"),
+        ("u", "0.60 CaF2", "0.6"),
+        ("u", "0.667 f/0.75", "1/1.5"),
+        ("u", "0.70 红线", "0.7"),
+    ),
+)
+
+register(
+    "lens_power",
+    "单片光焦度与弯曲因子",
+    "几何光学",
+    """n:折射率_n: R1:前表面_R1:mm R2:后表面_R2:mm CT:中心厚度_CT:mm f:有效焦距_f:mm phi:总光焦度_φ:mm⁻¹ q:弯曲因子_q: BFL:后截距_BFL:mm FFL:前截距_FFL:mm H1:物方主面_H1:mm H2:像方主面_H2:mm phi1:前表面光焦度:mm⁻¹ phi2:后表面光焦度:mm⁻¹ bendRatio:弯曲强度比:""",
+    [
+        ("n", "CT", "R1", "R2"),
+        ("n", "CT", "f", "q"),
+        ("n", "CT", "phi", "q"),
+        ("n", "CT", "f", "R1"),
+        ("n", "CT", "f", "R2"),
+    ],
+    dict(n=1.5168, CT=6.0, R1=80.0, R2=-120.0),
+    design.lens_power,
+    "φ = φ₁ + φ₂ − CT φ₁φ₂ / n\nq = (C₁ + C₂) / (C₁ − C₂)",
+    "空气中向右为正。主面和截距相对各自顶点。CT=0 为薄透镜，按 q 反算取连续至薄透镜的根。",
+    presets=(
+        ("q", "q=0 等双凸", "0"),
+        ("q", "q=1 前凸平", "1"),
+        ("q", "q=-1 后平凸", "-1"),
+        ("CT", "CT=0 薄透镜", "0"),
+    ),
+)
+
+register(
+    "airgap",
+    "镜片间空气间隔与隔圈高度",
+    "镜片几何",
+    """Ra:前片后表面_Ra:mm Rb:后片前表面_Rb:mm D:检查口径_D:mm ds:隔圈直径_ds:mm t0:轴上间隔_t0:mm gEdge:边缘间隙:mm gMin:全口径最小间隙:mm hSpacer:隔圈高度:mm za:前表面边缘矢高:mm zb:后表面边缘矢高:mm""",
+    [
+        ("Ra", "Rb", "D", "ds", "t0"),
+        ("Ra", "Rb", "D", "ds", "gEdge"),
+        ("Ra", "Rb", "D", "ds", "hSpacer"),
+    ],
+    dict(Ra=-80.0, Rb=100.0, D=50.0, ds=46.0, t0=5.0),
+    design.airgap,
+    "g = t₀ + zᵦ − zₐ",
+    "球面近顶点支。隔圈按接触直径计算，轴上与边缘均需保留正间隙。",
+)
+
+register(
+    "doublet",
+    "双组组合焦距 · Gullstrand",
+    "几何光学",
+    """f1:前组焦距_f1:mm f2:后组焦距_f2:mm d:组间主面距_d:mm f:组合焦距_f:mm phi:组合光焦度:mm⁻¹ BFL:后截距_BFL:mm FFL:前截距_FFL:mm TTL:总长_TTL:mm tele:远摄比_TTL/f: mag:无焦放大率:""",
+    [("f1", "f2", "d"), ("f", "f1", "d"), ("f", "f2", "d"), ("f", "f1", "f2")],
+    dict(f1=100.0, f2=-150.0, d=40.0),
+    design.doublet,
+    "φ = 1/f₁ + 1/f₂ − d/(f₁f₂)",
+    "组元焦距有限，主面距 d ≥ 0。无焦时给出角放大率。",
+)
+
+register(
+    "achromat",
+    "消色差双胶合光焦度分配",
+    "几何光学",
+    """f:目标焦距_f:mm V1:正镜阿贝数_V1: V2:负镜阿贝数_V2: f1:前片焦距_f1:mm f2:后片焦距_f2:mm phi1:前片光焦度:mm⁻¹ phi2:后片光焦度:mm⁻¹ dV:阿贝数差_|V1-V2|: powerRatio:光焦度放大比:""",
+    [("f", "V1", "V2"), ("f1", "V1", "V2"), ("f2", "V1", "V2")],
+    dict(f=100.0, V1=64.17, V2=36.37),
+    design.achromat,
+    "φ₁/V₁ + φ₂/V₂ = 0",
+    "薄透镜密接近似。建议阿贝数差至少 15–20，差值过小会放大光焦度与公差敏感度。",
+)
+
+register(
+    "diffraction",
+    "衍射极限与采样匹配",
+    "像质与公差",
+    """wl:波长_λ:nm W:工作_F#: NA:像方_NA: p:像元尺寸_p:μm nu:评价频率_ν:lp/mm wrms:波前_RMS_(λ): rAiry:艾里斑半径:μm dAiry:艾里斑直径:μm fc:衍射截止_fc:lp/mm fNyq:Nyquist_fN:lp/mm Q:采样因子_Q: dofHalf:瑞利半焦深:μm dof:全焦深_DOF:μm mtf:理想衍射_MTF: strehl:Strehl_比:""",
+    [
+        ("wl", "p", "nu", "wrms", k)
+        for k in ("W", "NA", "rAiry", "dAiry", "fc", "Q", "dof")
+    ]
+    + [("wl", "W", "p", "nu", "strehl"), ("wl", "W", "Q", "nu", "wrms")],
+    dict(wl=0.000532, W=4.0, p=0.005, nu=50.0, wrms=0.07),
+    design.diffraction,
+    "dAiry = 2.44 λ W    Q = λ W / p\nfc = 1 / (λ W)",
+    "空气中理想圆孔非相干 MTF。Q = 2 为截止频率与 Nyquist 匹配。Strehl 采用小像差近似。",
+    presets=(
+        ("wl", "248nm", "248nm"),
+        ("wl", "355nm", "355nm"),
+        ("wl", "532nm", "532nm"),
+        ("wl", "587.6nm", "587.6nm"),
+        ("wl", "632.8nm", "632.8nm"),
+        ("wl", "1064nm", "1064nm"),
+    ),
+)
+
+register(
+    "plate",
+    "平行平板焦移与横移",
+    "几何光学",
+    """d:平板厚度_d:mm n:折射率_n: theta1:入射角_θ1:° theta2:折射角_θ2:° dz:轴向焦移_Δz:mm dy:光束横移_Δy:mm lray:板内斜程_L:mm opl:板内光程_OPL:mm""",
+    [
+        ("d", "n", "theta1"),
+        ("dz", "n", "theta1"),
+        ("dy", "n", "theta1"),
+        ("d", "dz", "theta1"),
+    ],
+    dict(d=5.0, n=1.5168, theta1=30.0),
+    design.plate,
+    "Δz = d(1 − 1/n)\nΔy = d sin(θ₁ − θ₂) / cos θ₂",
+    "焦移按近轴正入射估算，横移按实际入射角计算。",
+)
+
+register(
+    "wavefront",
+    "光圈、PV/RMS 与波前换算",
+    "像质与公差",
+    """wlTest:检测波长_λ0:nm wlUse:工作波长_λ:nm n:材料折射率_n: kpr:PV/RMS_比值: N:光圈数_N: hPV:表面矢高_PV:nm opdTrans:透射_OPD:nm opdRefl:反射_OPD:nm wTrans:透射波数_λ: wRefl:反射波数_λ: rmsTrans:透射_RMS_(λ): rmsRefl:反射_RMS_(λ): sTrans:透射_Strehl: sRefl:反射_Strehl:""",
+    [
+        ("wlTest", "wlUse", "n", "kpr", k)
+        for k in ("N", "hPV", "opdTrans", "opdRefl", "wTrans", "wRefl")
+    ],
+    dict(wlTest=0.0006328, wlUse=0.000248, n=1.508, kpr=4.0, N=1.0),
+    design.wavefront,
+    "hPV = N λ₀ / 2    OPDᵣ = 2 hPV",
+    "单面近法向入射。PV/RMS 为输入假设，Strehl 在大像差下仅供参考。",
+    presets=(
+        ("wlUse", "248nm", "248nm"),
+        ("wlUse", "355nm", "355nm"),
+        ("wlUse", "532nm", "532nm"),
+        ("wlUse", "632.8nm", "632.8nm"),
+        ("wlUse", "1064nm", "1064nm"),
+    ),
+)
