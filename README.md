@@ -1,10 +1,10 @@
-# OptiCalc 1.3.0 | 光学工程计算工具箱
+# OptiCalc 1.3.1 | 光学工程计算工具箱
 
 适用 Windows 10/11 x64。计算完全离线。面向光学设计、加工、检测与装调中的常用换算。当前版本不读取或修改 Zemax、CODE V、ZYGO 文件。
 
 ## 首次使用
 
-完整解压 OptiCalc-1.3.0-Win64.zip，保留 OptiCalc.exe 与同级 _internal 文件夹，双击 OptiCalc.exe。程序不需要安装 Python。升级前关闭旧版，建议先备份 %LOCALAPPDATA% 下的 OptiCalc 目录。预览版 OptiCalcBench 的设置和历史单独保存。
+完整解压 [OptiCalc-1.3.1-Win64.zip](https://github.com/Transparentair/OptiCalc/releases/download/v1.3.1/OptiCalc-1.3.1-Win64.zip)，保留 OptiCalc.exe 与同级 _internal 文件夹，双击 OptiCalc.exe。程序不需要安装 Python。升级前关闭旧版，建议先备份 %LOCALAPPDATA% 下的 OptiCalc 目录。预览版 OptiCalcBench 的设置和历史单独保存。
 
 1. 打开“镜片几何”中的“矢高”。有上次输入时先选择“清空”。输入通光直径 D = 100 mm、矢高 z = 10 mm，曲率半径 R 应为 130 mm。
 2. 在曲率半径行选择“设为输入”，保留通光直径 D。输入 R = 100 mm，矢高约为 13.39746 mm。选择“撤销切换”可恢复原参数。

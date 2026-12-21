@@ -1,4 +1,4 @@
-OptiCalc 1.3.0    Windows x64
+OptiCalc 1.3.1    Windows x64
 Python 3.13.13, pytest 8.4.2
 Release test scope: 353 tests in the source distribution (tests/test_sag_pilot.py excluded).
 Native Windows, pytest -q -rs: 358 passed, 0 skipped in 55.36s, including 5 local pilot tests.

@@ -1,4 +1,4 @@
-OptiCalc 1.3.0  |  字体与控件规范
+OptiCalc 1.3.1  |  字体与控件规范
 
 一、字体
 中文界面、状态、输入框和图解优先使用思源黑体（Source Han Sans SC）。缺少时依次采用 Noto Sans SC、Microsoft YaHei UI、Microsoft YaHei。采用系统已安装字体，不随安装包分发字体文件。
