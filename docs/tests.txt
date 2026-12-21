@@ -1,8 +1,9 @@
 OptiCalc 1.3.0    Windows x64
 Python 3.13.13, pytest 8.4.2
-Release test scope: 352 tests in the source distribution (tests/test_sag_pilot.py excluded).
-Native Windows, pytest -v -rs --ignore=tests/test_sag_pilot.py: 352 passed, 0 skipped in 57.10s.
+Release test scope: 353 tests in the source distribution (tests/test_sag_pilot.py excluded).
+Native Windows, pytest -q -rs: 358 passed, 0 skipped in 55.36s, including 5 local pilot tests.
+test_startup_shows_only_main_window checks for transient top-level widgets during initialization.
 Includes 2 native Windows typography tests, 2 native clipboard tests (test_precision, test_paste_tab), and Windows global hotkey conflict test (test_key_conflict).
-main.py --verify passed at QT_SCALE_FACTOR 1, 1.25, 1.5, 1.75, and 2 (exit code 0).
+OptiCalc.exe --verify passed at QT_SCALE_FACTOR 1, 1.25, 1.5, 1.75, and 2 (exit code 0).
 Independent desktop pilot tests are not part of this distribution.
 See release.txt for the extracted executable verification.

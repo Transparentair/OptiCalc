@@ -3,13 +3,36 @@ from copy import deepcopy
 from math import isclose
 
 import pytest
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QEvent, QObject, Qt
 from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QWidget
 
 from core.catalog import REG, calculate
 from core.units import show
 from services.storage import DEFAULT
 from ui.flow import FlowEditor, FlowWindow, AUTO, TASKS
+
+
+def test_startup_shows_only_main_window(app, tmp_path):
+    # A widget shown before it has a parent can disappear before startup finishes.
+    shown = []
+
+    class WindowTracker(QObject):
+        def eventFilter(self, obj, event):
+            if event.type() == QEvent.Show and isinstance(obj, QWidget) and obj.isWindow():
+                shown.append(obj)
+            return False
+
+    tracker = WindowTracker()
+    app.installEventFilter(tracker)
+    try:
+        window = FlowWindow(tmp_path, False)
+        window.show()
+        app.processEvents()
+    finally:
+        app.removeEventFilter(tracker)
+    window.close()
+    assert shown == [window]
 
 
 def type_value(e, k, s):

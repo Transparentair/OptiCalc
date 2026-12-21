@@ -78,8 +78,8 @@ class BenchEditor(Editor):
         self.goal.setVisible(not self.direct and self.goal.count() > 1)
         self.free = button("自由编辑", self.sync_rows)
         self.free.setCheckable(True)
-        self.free.setVisible(not self.direct)
         top.addWidget(self.free)
+        self.free.setVisible(not self.direct)
         if key == "camera":
             self.model.setItemText(1, "有限共轭")
             self.model.setToolTip("有限共轭使用薄透镜模型")
