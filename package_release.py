@@ -1,11 +1,13 @@
 """打包当前 dist，解压自检，同时生成源码压缩包。"""
 
 from pathlib import Path
-import subprocess, zipfile, hashlib, os, time, tempfile, shutil
+import subprocess, zipfile, hashlib, os, time, tempfile, argparse
 
 out = Path("releases")
 out.mkdir(exist_ok=True)
-dist = Path("dist/OptiCalc")
+parser = argparse.ArgumentParser()
+parser.add_argument("--dist", type=Path, default=Path("dist/OptiCalc"))
+dist = parser.parse_args().dist
 doc = Path("docs")
 version = Path("VERSION").read_text(encoding="utf-8").strip()
 if not version:
@@ -24,11 +26,21 @@ def _pack(archive, pairs):
 
 
 assert (dist / "OptiCalc.exe").exists()
+assert (dist / "_internal/VERSION").read_text(encoding="utf8").strip() == version
+# Only ship maintained documents and sources. Never include local review drafts.
+manual = [
+    Path("README.md"), Path("CHANGELOG.md"), Path("VERSION"),
+    *(doc / name for name in ("flow-guide.txt", "typography.txt", "formulas.md",
+                              "roadmap.md", "tests.txt")),
+    *sorted((doc / "licenses").glob("*.txt")),
+    *(doc / (name + ".png") for name in
+      "angle camera curve diffraction fabrication lens_power mini sag steepness triangle trig".split()),
+]
+assert all(p.is_file() for p in manual)
 _pack(
     release,
-    [(p, p.relative_to(dist)) for p in dist.rglob("*")]
-    + [(p, p) for p in doc.rglob("*") if p.name != "release.txt"]
-    + [(Path("README.md"), "README.md")],
+    [(p, p.relative_to(dist)) for p in sorted(dist.rglob("*"))]
+    + [(p, p) for p in manual],
 )
 with tempfile.TemporaryDirectory(prefix="光学验证") as tmp:
     dest = Path(tmp)
@@ -55,33 +67,32 @@ with tempfile.TemporaryDirectory(prefix="光学验证") as tmp:
         + "\nElapsed incl. GUI checks = %.3f s\n" % elapsed
     )
     print(report)
-    (doc / "release.txt").write_text(report, "utf8")
     r.check_returncode()
-_pack(
-    out / f"OptiCalc-{version}-Source.zip",
-    [
-        (p, p)
-        for p in Path(".").rglob("*")
-        if not set(p.parts)
-        & {
-            "PROMPT_v1.2.md",
-            "build",
-            "dist",
-            "releases",
-            "__pycache__",
-            ".pytest_cache",
-            ".ruff_cache",
-            ".venv",
-            ".git",
-        }
-    ],
-)
-
-source = out / f"OptiCalc-{version}-Source.zip"
-for archive in (release, source):
-    with zipfile.ZipFile(archive) as z:
-        assert not any(name.endswith("PROMPT_v1.2.md") for name in z.namelist())
-    report += f"{archive.name}  {archive.stat().st_size} bytes  CRC OK\n"
-    report += f"SHA256  {hashlib.sha256(archive.read_bytes()).hexdigest()}\n"
+with zipfile.ZipFile(release) as z:
+    assert not any(name.endswith("PROMPT_v1.2.md") for name in z.namelist())
+win_digest = hashlib.sha256(release.read_bytes()).hexdigest()
+report += f"{release.name}  {release.stat().st_size} bytes  CRC OK\n"
+report += f"SHA256  {win_digest}\n"
 (doc / "release.txt").write_text(report, "utf8")
-print(report)
+sources = [
+    Path(name) for name in (
+        ".gitattributes .gitignore .github/workflows/ci-release.yml OptiCalc.spec "
+        "bootstrap.bat build.bat run.bat main.py optical.ico package_release.py "
+        "requirements.txt screens.py validate.py ui/chevron.svg"
+    ).split()
+]
+for directory in ("core", "ui", "services", "visualization", "tests"):
+    sources.extend(p for p in sorted(Path(directory).glob("*.py"))
+                   if p.name != "test_sag_pilot.py")
+assert all(p.is_file() for p in sources)
+source = out / f"OptiCalc-{version}-Source.zip"
+_pack(source, [(p, p) for p in manual + sources + [doc / "release.txt"]])
+with zipfile.ZipFile(source) as z:
+    assert not any(name.endswith("PROMPT_v1.2.md") for name in z.namelist())
+src_digest = hashlib.sha256(source.read_bytes()).hexdigest()
+checksums = [
+    f"{win_digest}  {release.name}",
+    f"{src_digest}  {source.name}",
+]
+(out / f"OptiCalc-{version}-SHA256.txt").write_text("\n".join(checksums) + "\n", "ascii")
+print(report + f"{source.name}  {source.stat().st_size} bytes  CRC OK\nSHA256  {src_digest}\n")

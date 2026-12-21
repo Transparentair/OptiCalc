@@ -50,7 +50,7 @@ def _power(f):
 
 def _other(phi, known, t):
     denom = 1 - t * known
-    require(denom != 0, "光焦度反求分母为零")
+    require(denom != 0, "反算光焦度时分母为零")
     return (phi - known) / denom
 
 
@@ -64,7 +64,7 @@ def lens_power(v, model=0):
         c2 = reciprocal(v["R2"], True)
     if "f" in v or "phi" in v:
         phi = v["phi"] if "phi" in v else _power(v["f"])
-        require(phi != 0, "零光焦度无法反求面形")
+        require(phi != 0, "零光焦度无法反算面形")
         if "q" in v:
             q = v["q"]
             disc = b * b * (1 + t * (q * q - 1) * phi)
@@ -116,7 +116,7 @@ def airgap(v, model=0):
         t = v["gEdge"] - edge
     else:
         t = v["hSpacer"] - spacer
-    require(min(t, t + edge, t + spacer) > 0, "镜片接触或相交，请增大空气间隔")
+    require(min(t, t + edge, t + spacer) > 0, "镜片接触或相交。请增大空气间隔。")
     return dict(
         t0=t, gEdge=t + edge, gMin=min(t, t + edge), hSpacer=t + spacer, za=a, zb=b
     )
@@ -133,8 +133,8 @@ def doublet(v, model=0):
         if "f1" not in v or "f2" not in v:
             key = "f1" if "f1" in v else "f2"
             known = v[key]
-            require(d != known, "主面距等于已知焦距，无法反求")
-            require(phi != 1 / known, "反求组元焦距为无穷大")
+            require(d != known, "主面距等于已知焦距，无法反算")
+            require(phi != 1 / known, "反算得到的组元焦距为无穷大")
             other = (1 - d / known) / (phi - 1 / known) if phi else d - known
             require(m.isfinite(other) and other != 0, "组元焦距须有限且非零")
             v = v | {"f2" if key == "f1" else "f1": other}
@@ -251,7 +251,7 @@ def plate(v, model=0):
     r = m.asin(m.sin(i) / n)
     shift = m.sin(i - r) / m.cos(r)
     if "dy" in v:
-        require(shift != 0, "零度入射时横移为零，无法反求厚度")
+        require(shift != 0, "零度入射时横移为零，无法反算厚度")
         d = v["dy"] / shift
     elif "d" in v:
         d = v["d"]

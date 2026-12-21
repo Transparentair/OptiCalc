@@ -97,17 +97,18 @@ class Editor(QWidget):
             quick = box(root, True)
             for field, title, expr in m.presets:
                 b = button(title, lambda k=field, s=expr: self._quick(k, s))
-                b.setStyleSheet("padding:2px;")
+                b.setObjectName("preset")
                 quick.addWidget(b)
         page = QWidget(objectName="panel")
         form = QVBoxLayout(page)
+        self.form, self.rows = form, {}
         form.setContentsMargins(14, 14, 14, 14)
         form.setSpacing(8)
         form.addWidget(
             label(
-                "蓝底为结果   ·   勾选锁定已知量   ·   右键复制可选格式"
+                "蓝底表示计算结果。勾选可锁定已知量。右键单击复制按钮可选择格式。"
                 if len(m.modes[0]) > 1
-                else "直接编辑任一可输入项，即可反算",
+                else "修改任一输入值后自动换算",
                 "sub",
             )
         )
@@ -127,9 +128,10 @@ class Editor(QWidget):
                     )
                 )
             line = box(form, True)
+            self.rows[k] = line.parentWidget()
             if len(m.modes[0]) > 1:
                 lock = self.locks[k] = QCheckBox()
-                lock.setToolTip("锁定该参数，不允许替换")
+                lock.setToolTip("锁定当前参数及其数值")
                 lock.toggled.connect(lambda _, k=k: self._lock(k))
                 line.addWidget(lock)
             t = label(self._name(k))
@@ -144,7 +146,7 @@ class Editor(QWidget):
             e.textEdited.connect(lambda s, k=k: self._edit(k, s))
             e.returnPressed.connect(self.commit)
             e.editingFinished.connect(lambda k=k: self._normalize(k))
-            e.setToolTip("修改后反算" if k in self.editable else "只读结果")
+            e.setToolTip("修改数值后自动反算" if k in self.editable else "只读结果")
             e.setPlaceholderText("输入坐标" if k in ("x", "y") else "")
             unit = self.units[k] = QComboBox()
             opts = (
@@ -164,7 +166,7 @@ class Editor(QWidget):
             cp = self.copies[k] = button("复制", lambda k=k: self._copy(k))
             cp.setContextMenuPolicy(Qt.CustomContextMenu)
             cp.customContextMenuRequested.connect(lambda pos, k=k: self._menu(k, pos))
-            cp.setToolTip("单击复制数字，右键切换格式")
+            cp.setToolTip("单击复制数值，右键选择复制格式")
             line.addWidget(cp)
             err = self.errors[k] = label("", "error")
             err.setWordWrap(True)
@@ -220,7 +222,7 @@ class Editor(QWidget):
         target = self.mod.modes[i]
         if any(b.isChecked() and k not in target for k, b in self.locks.items()):
             self.choice.setCurrentIndex(self.mode)
-            self.sol.setText("请先解除冲突参数的锁定")
+            self.sol.setText("当前组合与锁定项冲突。请先解除相应锁定。")
             self.sol.show()
             return
         self.mode = i
@@ -237,7 +239,7 @@ class Editor(QWidget):
         options = [i for i, t in enumerate(modes) if k in t and locked.issubset(t)]
         if k in locked or not options:
             self.refresh()
-            self.sol.setText("已知量已锁定，请先解锁")
+            self.sol.setText("已知量已锁定。请先解锁。")
             self.sol.show()
             return
         if self.fields[k].text() != s:
@@ -260,7 +262,7 @@ class Editor(QWidget):
     def _run(self, active=None, record=True):
         missing = [k for k in self.mod.modes[self.mode] if k not in self.values]
         if missing:
-            self._fail(missing[0], "请补充已知量", active)
+            self._fail(missing[0], "缺少输入值", active)
             return
         try:
             self.data = calculate(
@@ -269,7 +271,7 @@ class Editor(QWidget):
         except (ValueError, ArithmeticError) as ex:
             self._fail(
                 active or self.mod.modes[self.mode][-1],
-                str(ex) if isinstance(ex, ValueError) else "数值超出范围",
+                str(ex) if isinstance(ex, ValueError) else "数值超出计算范围",
                 active,
             )
             return
@@ -316,7 +318,7 @@ class Editor(QWidget):
             if k != active:
                 e.setText(self._format(k) if k in self.data else "")
                 e.setToolTip(
-                    ("修改后反算   " if k in self.editable else "只读结果   ")
+                    ("修改数值后自动反算   " if k in self.editable else "只读结果   ")
                     + e.text()
                 )
             self.copies[k].setEnabled(self.valid and self.data.get(k) is not None)
@@ -326,11 +328,11 @@ class Editor(QWidget):
         elif self.key == "camera":
             k = target[-1]
             self.target.setText(
-                "当前反求  "
+                "反算参数  "
                 + (
-                    "像元 X"
+                    "像元尺寸 X"
                     if k in ("w", "fx")
-                    else "像元 Y"
+                    else "像元尺寸 Y"
                     if k in ("height", "fy")
                     else "有效焦距 f"
                     if k != "f"
@@ -339,14 +341,14 @@ class Editor(QWidget):
             )
         elif len(target) > 1:
             self.target.setText(
-                "待求    "
+                "计算结果    "
                 + "   ·   ".join(self._name(k) for k in self.fields if k not in target)
             )
         else:
             self.target.hide()
         sol = self.data.get("solutions", [])
         self.sol.setText(
-            "一周解    "
+            "周期内的解 [0°, 360°)    "
             + "   /   ".join(show(a, "°", self.cfg["digits"]) + "°" for a in sol)
         )
         self.sol.setVisible(bool(sol))
@@ -357,7 +359,7 @@ class Editor(QWidget):
         for b in self.locks.values():
             b.setChecked(False)
         self.values = {}
-        self._fail(self.mod.modes[self.mode][0], "请输入已知量", None)
+        self._fail(self.mod.modes[self.mode][0], "待输入", None)
 
     def reset(self) -> None:
         """恢复出厂参数。"""
@@ -416,7 +418,7 @@ class Editor(QWidget):
 
     def _menu(self, k, pos):
         menu = QMenu(self)
-        for i, t in enumerate(["纯数字", "附带单位", "科学计数"]):
+        for i, t in enumerate(["仅数值", "数值和单位", "科学计数"]):
             menu.addAction(t, lambda checked=False, i=i: self._copy(k, i))
         menu.exec(self.copies[k].mapToGlobal(pos))
 

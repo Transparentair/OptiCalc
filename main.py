@@ -3,7 +3,8 @@ import sys, tempfile
 from PySide6.QtCore import QStandardPaths, QTimer
 from PySide6.QtWidgets import QApplication
 from PySide6.QtGui import QIcon
-from ui.main_window import Window
+from ui.flow import FlowWindow as Window
+from ui.typography import ui_font
 
 
 def main() -> int:
@@ -11,6 +12,7 @@ def main() -> int:
     app = QApplication(sys.argv)
     app.setApplicationName("OptiCalc")
     app.setStyle("Fusion")
+    app.setFont(ui_font())
     app.setWindowIcon(QIcon(str(Path(__file__).with_name("optical.ico"))))
     check = "--verify" in sys.argv
     if check:
@@ -23,6 +25,8 @@ def main() -> int:
         ),
         not check,
     )
+    version = Path(__file__).with_name("VERSION").read_text(encoding="utf8").strip()
+    win.setWindowTitle(f"OptiCalc {version}    /    光学计算器")
     win.show()
     if check:
 
@@ -31,12 +35,25 @@ def main() -> int:
                 for k in win.editors:
                     win.open_module(k)
                     app.processEvents()
+                    win.page.reset()
                     assert win.page.valid
+                    assert not win.page.choice.isVisible()
+                    assert not win.page.goal.isVisible()
                     if k in ("trig", "sag", "steepness", "diffraction"):
                         win._plot()
                         app.processEvents()
                         assert len(win.chart.listDataItems()) > 0
                     assert not win.grab().isNull()
+                win.open_module("sag")
+                win.page.clear()
+                win.page._edit("D", "100")
+                win.page._edit("z", "10")
+                assert win.page.data["R"] == 130
+                win.open_module("camera")
+                win.page.task_buttons[1].click()
+                win.page.options[11].click()
+                assert win.page.main == "f"
+                assert abs(win.page.data["f"] - 2000) < 1e-8
                 assert win.editors["camera"].data["fx"] == 100
                 assert abs(win.editors["fabrication"].data["K"] - 11 / 48) < 1e-12
                 assert win.editors["diffraction"].data["fNyq"] == 100

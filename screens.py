@@ -2,13 +2,16 @@
 
 import tempfile
 from pathlib import Path
-from ui.main_window import Window, QApplication
+from PySide6.QtWidgets import QApplication
+from ui.flow import FlowWindow as Window
+from ui.typography import ui_font
 
 app = QApplication([])
 app.setStyle("Fusion")
+app.setFont(ui_font())
 with tempfile.TemporaryDirectory() as tmp:
     w = Window(Path(tmp), False)
-    w.show()
+    w.resize(1200,780)
     for k in (
         "diffraction",
         "steepness",
@@ -22,6 +25,7 @@ with tempfile.TemporaryDirectory() as tmp:
         "angle",
     ):
         w.open_module(k)
+        w.page.reset()
         if k == "trig":
             w._pref("dark", True)
             w._plot()
@@ -29,8 +33,9 @@ with tempfile.TemporaryDirectory() as tmp:
             w._pref("dark", False)
         app.processEvents()
         w.grab().save("docs/" + k + ".png")
-    w.toggle()
+    w.mini.body.addWidget(w.page)
+    w.page.show()
     app.processEvents()
     w.mini.grab().save("docs/mini.png")
-    w.toggle()
+    w.holder.addWidget(w.page)
     w.close()

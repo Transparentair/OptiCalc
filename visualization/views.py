@@ -4,9 +4,10 @@ import math as m
 import numpy as np
 import pyqtgraph as pg
 from PySide6.QtWidgets import QWidget
-from PySide6.QtGui import QPainter, QPen, QColor, QFont, QPolygonF
+from PySide6.QtGui import QPainter, QPen, QColor, QPolygonF
 from PySide6.QtCore import Qt, QPointF, QRectF
 from core.units import L
+from ui.typography import ui_font
 from core.fabrication import edge_geometry
 
 BLUE = "#3688de"
@@ -38,7 +39,7 @@ class Sketch(QWidget):
 
         def txt(x, y, s, c=ink):
             p.setPen(QColor(c))
-            p.setFont(QFont("Microsoft YaHei UI", 10))
+            p.setFont(ui_font(14))
             p.drawText(QRectF(x - 100, y - 12, 200, 24), Qt.AlignCenter, str(s))
 
         def dot(x, y, c=BLUE):
@@ -53,7 +54,7 @@ class Sketch(QWidget):
             line(0, y, 360, y, grid, 1)
         d, k = self.data, self.key
         if not d:
-            txt(180, 125, "等待有效参数")
+            txt(180, 125, "待输入有效参数")
         elif k == "steepness":
             u = d["u"]
 
@@ -273,11 +274,11 @@ class Sketch(QWidget):
             txt(312, 84, "d₂", GOLD)
             txt(51, 157, "R₁", BLUE)
             txt(309, 157, "R₂", BLUE)
-            txt(180, 17, f"边厚  {d['ET']:.5g} mm")
+            txt(180, 17, f"边缘厚度  {d['ET']:.5g} mm")
             txt(180, 96, f"CT  {d['CT']:.5g}", ink)
             txt(180, 206, f"定心系数 K = {d['K']:.5g}", ink)
-            txt(90, 232, f"前缘  {d['angle1']:.4g}°", TEAL)
-            txt(270, 232, f"后缘  {d['angle2']:.4g}°", TEAL)
+            txt(90, 232, f"前缘角  {d['angle1']:.4g}°", TEAL)
+            txt(270, 232, f"后缘角  {d['angle2']:.4g}°", TEAL)
         elif k in ("angle", "trig"):
             a = d.get("A", d.get("°"))
             q = m.radians(m.remainder(a, 360))
@@ -418,6 +419,9 @@ class Plot(pg.PlotWidget):
         """绘制当前模块的函数曲线。"""
         self.clear()
         self.setBackground("#1e2b3a" if dark else "#ffffff")
+        for axis in ("bottom", "left"):
+            self.getAxis(axis).setTickFont(ui_font(13))
+            self.getAxis(axis).label.setFont(ui_font(14))
         self.getAxis("bottom").setPen("#7189a0")
         self.getAxis("left").setPen("#7189a0")
         for axis in ["left", "bottom"]:

@@ -24,7 +24,7 @@ def centering(R1: float, R2: float, d1: float, d2: float) -> dict:
     """球面机械定心。夹头接触圆直径 d1、d2，半径使用顺序光学符号。K 无量纲，夹角为差角绝对值。"""
     require(
         R1 != 0 and R2 != 0 and 0 < d1 <= 2 * abs(R1) and 0 < d2 <= 2 * abs(R2),
-        "请检查夹头直径和两面半径",
+        "夹头直径须大于零，且不得超过对应曲率半径绝对值的两倍",
     )
     a, b = d1 / 2 / R1, d2 / 2 / R2
     return dict(K=abs(a - b) / 2, clamp=abs(math.degrees(math.asin(a) - math.asin(b))))
@@ -40,7 +40,7 @@ def fabrication(v: dict[str, float], model: int = 0) -> dict:
     D, ca, r1, r2, d1, d2, rho = (
         v[k] for k in ("D", "CA", "R1", "R2", "d1", "d2", "rho")
     )
-    require(0 < ca <= D, "请满足 0 < 通光直径 ≤ 外径")
+    require(0 < ca <= D, "通光直径须大于零，且不得超过机械外径")
     require(0 < d1 <= D and 0 < d2 <= D, "两侧接触直径须为正且不超过外径")
     require(rho > 0, "密度必须为正")
     require(
@@ -60,7 +60,7 @@ def fabrication(v: dict[str, float], model: int = 0) -> dict:
     delta = z2 - z1
     CT = v["CT"] if "CT" in v else v["ET"] - delta
     ET = v["ET"] if "ET" in v else CT + delta
-    require(CT > 0 and ET > 0, "镜片相交或厚度非正，请调整厚度、外径或半径")
+    require(CT > 0 and ET > 0, "中心厚度和边缘厚度均须大于零。请调整厚度、外径或曲率半径。")
     clear = CT + (ca_z[1] - ca_z[0])
     r = D / 2
     volume = (

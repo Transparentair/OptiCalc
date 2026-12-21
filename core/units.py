@@ -87,7 +87,7 @@ def parse(raw: str, unit: str = "", radius: bool = False) -> float:
         .replace('"', "″")
     )
     if not s or len(s) > 128:
-        raise ValueError("请输入 1–128 个字符")
+        raise ValueError("输入长度须为 1 至 128 个字符")
     if radius and re.fullmatch(r"[+-]?(inf(inity)?|∞)(\s*(m|cm|mm|μm|nm|inch))?", s):
         return m.inf
     group = TABLE[unit]
@@ -115,7 +115,7 @@ def parse(raw: str, unit: str = "", radius: bool = False) -> float:
         or s.count("(") > 14
         or any(abs(int(e)) > 308 for e in re.findall(r"(?:\d|\.)e([+-]?\d+)", s))
     ):
-        raise ValueError("检查单位、字符、括号或指数")
+        raise ValueError("单位、字符、括号或指数不符合输入规则")
     try:
         x = _calc(ast.parse(s, mode="eval").body)
         y = x * group[unit]
@@ -123,7 +123,7 @@ def parse(raw: str, unit: str = "", radius: bool = False) -> float:
             raise ValueError("单位换算超出范围")
         return y
     except SyntaxError:
-        raise ValueError("请补全数值或表达式") from None
+        raise ValueError("数值或表达式不完整") from None
     except ZeroDivisionError:
         raise ValueError("分母不能为零") from None
     except OverflowError:

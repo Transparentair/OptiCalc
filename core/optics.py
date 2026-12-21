@@ -25,7 +25,7 @@ def sphere(v: dict[str, float]) -> dict[str, float]:
     require(
         len(v) == 2
         and len({"R" if k == "C" else "r" if k == "D" else k for k in v}) == 2,
-        "请指定两类独立参数",
+        "须指定两类相互独立的参数",
     )
     r = v.get("r", v["D"] / 2 if "D" in v else None)
     z = v.get("z")
@@ -97,7 +97,7 @@ def triangle(v: dict[str, float], signed: bool = False) -> dict:
         signs = [x < 0 for k, x in v.items() if k in ("A", "b", "k")]
         require(
             len(signs) > 0 and len(set(signs)) == 1,
-            "有向模式下需指定带方向的高度、倾角或斜率，且符号一致",
+            "有向坡度模式须指定高度差、倾角或斜率，且方向符号须一致",
         )
         if any(x == 0 for k, x in v.items() if k in ("A", "b", "k")):
             require("a" in v or "h" in v, "水平状态还须指定水平边或斜边")
@@ -109,7 +109,7 @@ def triangle(v: dict[str, float], signed: bool = False) -> dict:
             for k in ("A", "b", "k"):
                 out[k] = -out[k]
         return out
-    require(len(v) == 2 and all(x > 0 for x in v.values()), "需要两个正数")
+    require(len(v) == 2 and all(x > 0 for x in v.values()), "两项输入均须大于零")
     a, b, h = map(v.get, "abh")
     if a and b:
         h = m.hypot(a, b)
@@ -159,7 +159,7 @@ def aperture(v: dict[str, float]) -> dict:
     w = {k: x for k, x in v.items() if k != "M"}
     if "W" in w:
         w["N"] = w.pop("W") / (1 + M)
-    require(len(w) == 2, "需两个独立参数")
+    require(len(w) == 2, "须指定两个独立参数")
     f = w["f"] if "f" in w else w["N"] * w["P"]
     P = w["P"] if "P" in w else f / w["N"]
     return dict(f=f, P=P, N=f / P, M=M, W=f / P * (1 + M))

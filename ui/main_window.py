@@ -63,6 +63,8 @@ class Mini(QDialog):
 
 
 class Window(QMainWindow):
+    editor_class = Editor
+
     def __init__(self, path: Path, system_key: bool = True):
         super().__init__()
         self.store = Store(path)
@@ -87,7 +89,11 @@ class Window(QMainWindow):
         nav = QVBoxLayout(left)
         nav.setSpacing(3)
         nav.addWidget(label("  OptiCalc", "brand"))
-        nav.addWidget(label("   光学工程工具箱   /   1.2.0", "sub"))
+        try:
+            ver = (Path(__file__).resolve().parent.parent / "VERSION").read_text("utf8").strip()
+        except OSError:
+            ver = ""
+        nav.addWidget(label(f"   光学工程工具箱   /   {ver}" if ver else "   光学工程工具箱", "sub"))
         nav.addSpacing(15)
         self.stack = QStackedWidget()
         for name in [
@@ -149,7 +155,7 @@ class Window(QMainWindow):
         self.fig.addWidget(self.sketch)
         self.fig.addWidget(self.chart)
         right.addWidget(self.fig, 3)
-        right.addWidget(label("示意图非等比例   ·   长度 mm   /   角度 °", "sub"))
+        right.addWidget(label("示意图未按比例绘制。长度单位 mm，角度单位 °。", "sub"))
         right.addSpacing(12)
         right.addWidget(label("计算公式", "head"))
         self.formula = label("")
@@ -171,7 +177,7 @@ class Window(QMainWindow):
         work.setStretch(1, 44)
         self.editors = {}
         for k in REG:
-            ed = Editor(k, c)
+            ed = self.editor_class(k, c)
             self.holder.addWidget(ed)
             ed.changed.connect(self._changed)
             ed.committed.connect(lambda s: self.store.add(REG[s["key"]].title, s))
@@ -253,8 +259,8 @@ class Window(QMainWindow):
             self.page.setVisible(not self.mini.collapsed)
         self.mini.pick.setCurrentIndex(list(REG).index(k))
         m = REG[k]
-        self._mark(m.category)
         self.title.setText(m.title)
+        self._mark(m.category)
         self._star()
         _empty(self.tabs)
         peers = [n for n, v in REG.items() if v.category == m.category]
@@ -331,7 +337,7 @@ class Window(QMainWindow):
             )
             if not seq:
                 self.homebox.addWidget(
-                    label("在计算页点击 ☆ 收藏，即可在这里快速打开。", "sub")
+                    label("暂无收藏。在计算页选择“收藏”后，模块将显示在此处。", "sub")
                 )
             for i, k in enumerate(seq):
                 row = box(self.homebox, True, "panel", 10)
@@ -363,7 +369,7 @@ class Window(QMainWindow):
         root = QVBoxLayout(self.history)
         root.addWidget(label("历史记录", "title"))
         self.query = QLineEdit()
-        self.query.setPlaceholderText("搜索模块、日期、内部数值或单位")
+        self.query.setPlaceholderText("按模块、日期、内部数值或单位搜索")
         self.query.textChanged.connect(self._results)
         root.addWidget(self.query)
         self.items = QListWidget()
@@ -416,7 +422,7 @@ class Window(QMainWindow):
                 QMessageBox.question(
                     self,
                     "清空历史",
-                    "永久删除全部计算记录？",
+                    "此操作将永久删除全部计算记录，无法恢复。",
                     QMessageBox.Yes | QMessageBox.No,
                     QMessageBox.No,
                 )
@@ -443,7 +449,7 @@ class Window(QMainWindow):
             ("style", "数字显示"),
             ("digits", "显示位数"),
             ("copy", "复制有效位数"),
-            ("trim", "移除末尾零"),
+            ("trim", "省略小数末尾的零"),
         ]:
             if k in ("dark", "trim"):
                 w = QCheckBox()
@@ -467,11 +473,11 @@ class Window(QMainWindow):
             form.addRow(title, w)
         self.keys = QKeySequenceEdit(QKeySequence(self.cfg["hotkey"]))
         self.keys.setMaximumSequenceLength(1)
-        form.addRow("全局悬浮快捷键", self.keys)
+        form.addRow("悬浮窗全局快捷键", self.keys)
         form.addRow("修饰键 + 字母 / 数字 / F 键", button("应用快捷键", self._bind))
         root.addWidget(
             label(
-                "复制按钮右键可选带单位或科学计数。表达式支持 pi、sqrt、四则运算与幂。",
+                "右键单击复制按钮可选择格式。表达式支持 pi、sqrt、四则运算和乘方。",
                 "sub",
             )
         )
@@ -491,7 +497,7 @@ class Window(QMainWindow):
     def _bind(self):
         seq = self.keys.keySequence().toString(QKeySequence.PortableText)
         if seq == "Ctrl+Shift+M":
-            self.notice.setText("此组合已用于应用内切换")
+            self.notice.setText("该快捷键已用于切换主窗口和悬浮窗")
             return
         if (self.hot.ident and seq == self.cfg["hotkey"]) or self.hot.bind(seq):
             self.cfg["hotkey"] = seq
@@ -504,9 +510,9 @@ class Window(QMainWindow):
     def _key_error(self):
         self.notice.setText(
             {
-                5: "系统禁用全局键 · 窗内 Ctrl+Shift+M",
-                1409: "快捷键冲突，请在设置中更改",
-            }.get(self.hot.error, "快捷键注册失败，请检查组合")
+                5: "全局快捷键不可用。窗口内可用 Ctrl+Shift+M。",
+                1409: "快捷键已被占用。请在设置中更改。",
+            }.get(self.hot.error, "快捷键注册失败。请检查按键组合。")
         )
 
     def toggle(self) -> None:
