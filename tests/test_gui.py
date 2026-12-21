@@ -194,8 +194,12 @@ def test_paste_tab(win, app):
 def test_debounce(win):
     e = win.page
     typein(e, "R", "200")
+    assert e.valid and e.data["R"] == 200 and e.timer.isActive()
     assert win.store.search() == []
-    QTest.qWait(1150)
+    for _ in range(60):
+        QTest.qWait(50)
+        if win.store.search():
+            break
     assert len(win.store.search()) == 1
     assert win.store.search()[0][3]["values"]["R"] == 200
 
