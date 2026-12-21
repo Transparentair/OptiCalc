@@ -6,6 +6,7 @@ from PySide6.QtGui import QTextLayout
 from PySide6.QtWidgets import QLabel, QPushButton, QLineEdit
 from core.catalog import REG
 from ui.flow import FlowWindow
+from ui.main_window import BrandMark
 from ui.typography import faces, ui_font
 
 
@@ -33,10 +34,18 @@ def test_type_and_geometry(app, tmp_path):
     app.setFont(ui_font())
     w = FlowWindow(tmp_path, False)
     problems = set()
+    mark = w.findChild(BrandMark)
+    brand = w.findChild(QLabel, "brand")
+    assert not mark.icon.isNull()
     for dark in (False, True):
         w._pref("dark", dark)
         for width in (730, 1020, 1280):
             w.resize(width, 760)
+            w.grab()
+            assert mark.isVisibleTo(w) and brand.isVisibleTo(w)
+            assert mark.parentWidget() == brand.parentWidget()
+            assert mark.geometry().right() < brand.geometry().left()
+            assert abs(mark.geometry().center().y() - brand.geometry().center().y()) <= 1
             for k in REG:
                 w.open_module(k)
                 w.grab()

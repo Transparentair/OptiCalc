@@ -22,7 +22,7 @@ def sheet(dark):
     QWidget#rail {{background:{bg};border-radius:14px}}
     QLabel {{background:transparent;border:none}}
     QLabel#title {{font:600 24px "{body}";padding:4px 0 8px 5px}}
-    QLabel#brand {{font:600 24px "{number}";color:{ink};padding:4px 0 2px 4px}}
+    QLabel#brand {{font:600 24px "{number}";color:{ink};padding:3px 0}}
     QLabel#sub {{color:{sub};font-size:14px}}
     QLabel#head,QLabel#group {{color:{ink};font:500 16px "{body}";padding:6px 0}}
     QWidget#readout {{background:{pale};border-radius:12px}}

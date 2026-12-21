@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <title>OptiCalc · 棱镜色散</title>
+  <defs>
+    <linearGradient id="base" x1="0" y1="0" x2=".85" y2="1">
+      <stop stop-color="#424ba4"/><stop offset=".6" stop-color="#202568"/><stop offset="1" stop-color="#101446"/>
+    </linearGradient>
+    <linearGradient id="face" x1=".24" y1=".3" x2=".65" y2="1">
+      <stop stop-color="#c8faff"/><stop offset=".48" stop-color="#579aff"/><stop offset="1" stop-color="#554df1"/>
+    </linearGradient>
+    <linearGradient id="beam" x2="1" y2="0">
+      <stop stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity=".35"/>
+    </linearGradient>
+  </defs>
+  <rect x="4" y="4" width="248" height="248" rx="56" fill="url(#base)"/>
+  <path fill="url(#face)" d="M101 51Q109 37 117 51L199 193Q205 206 191 206H27Q13 206 19 193Z"/>
+  <path fill="#3438af" d="M109 49L143 178 196 201Z"/>
+  <path fill="#85ddff" opacity=".6" d="M23 202L143 178 196 202Z"/>
+  <path fill="none" stroke="#d7fcff" stroke-linejoin="round" stroke-width="7" d="M102 52Q109 40 116 52L197 193Q203 204 190 204H28Q15 204 21 193Z"/>
+  <path fill="url(#beam)" d="M64 115L144 101 165 137 53 135Z"/>
+  <path fill="#fff" d="M4 138L65 115 54 135 4 156Z"/>
+  <path fill="#ff896c" d="M144 101L252 108V127L150 111Z"/>
+  <path fill="#ffda66" d="M149 110L252 126V146L155 120Z"/>
+  <path fill="#50f8df" d="M154 119L252 145V167L160 129Z"/>
+  <path fill="#4bafff" d="M159 128L252 166V190L165 138Z"/>
+</svg>

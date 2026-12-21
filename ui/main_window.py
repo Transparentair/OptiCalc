@@ -1,7 +1,7 @@
 import json
 from pathlib import Path
 from PySide6.QtCore import Qt, QTimer, QPoint
-from PySide6.QtGui import QKeySequence, QFont, QShortcut
+from PySide6.QtGui import QIcon, QKeySequence, QFont, QPainter, QShortcut
 from PySide6.QtWidgets import *
 from ui.editor import Editor, box, button, label, scroll
 from ui.theme import theme
@@ -10,6 +10,19 @@ from services.hotkey import Hotkey
 from visualization.views import Sketch, Plot
 from core.catalog import REG
 from core.units import show
+
+
+class BrandMark(QWidget):
+    """按当前屏幕的缩放比例绘制程序图标。"""
+
+    def __init__(self):
+        super().__init__()
+        self.setFixedSize(28, 28)
+        self.icon = QIcon(str(Path(__file__).resolve().parent.parent / "optical.ico"))
+
+    def paintEvent(self, event):
+        with QPainter(self) as painter:
+            self.icon.paint(painter, self.rect())
 
 
 class Mini(QDialog):
@@ -88,7 +101,11 @@ class Window(QMainWindow):
         left = QWidget(objectName="panel")
         nav = QVBoxLayout(left)
         nav.setSpacing(3)
-        nav.addWidget(label("  OptiCalc", "brand"))
+        brand = box(nav, True)
+        brand.setContentsMargins(6, 0, 0, 0)
+        brand.setSpacing(8)
+        brand.addWidget(BrandMark())
+        brand.addWidget(label("OptiCalc", "brand"), 1)
         try:
             ver = (Path(__file__).resolve().parent.parent / "VERSION").read_text("utf8").strip()
         except OSError:

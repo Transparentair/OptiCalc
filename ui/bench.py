@@ -259,7 +259,6 @@ class BenchWindow(Window):
         rail.setFixedWidth(186)
         left = rail.widget()
         left.setObjectName("rail")
-        left.findChild(QLabel, "brand").setText(" OptiCalc")
         left.findChild(QLabel, "sub").hide()
         left.layout().setSpacing(4)
         for i, (name, b) in enumerate(self.nav.items()):
