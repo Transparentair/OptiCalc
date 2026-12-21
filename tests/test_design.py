@@ -65,6 +65,72 @@ def test_window_and_fringe():
     assert calculate("wavefront", REG["wavefront"].seed | dict(N=0))["sRefl"] == 1
 
 
+def test_dof_and_mod():
+    d = calculate("dof", dict(f=50.0, N=4.0, c=0.01, s=2000.0))
+    assert d["H"] == pytest.approx(62550.0)
+    assert d["m"] == pytest.approx(50.0 / 1950.0)
+    assert d["W"] == pytest.approx(4.0 * (1 + 50.0 / 1950.0))
+    assert d["ext"] == pytest.approx(2500.0 / 1950.0)
+    assert d["sNear"] == pytest.approx(62500.0 * 2000.0 / 64450.0)
+    assert d["sFar"] == pytest.approx(62500.0 * 2000.0 / 60550.0)
+    assert d["frontDOF"] == pytest.approx(2000.0 - d["sNear"])
+    assert d["backDOF"] == pytest.approx(d["sFar"] - 2000.0)
+    assert d["totalDOF"] == pytest.approx(d["sFar"] - d["sNear"])
+    assert d["dofImgHalf"] == pytest.approx(d["W"] * 0.01)
+    assert d["dofImg"] == pytest.approx(2 * d["dofImgHalf"])
+    # 调焦行程反算最近对焦距离 MOD
+    mod = calculate("dof", dict(f=50.0, N=4.0, c=0.01, ext=5.0))
+    assert mod["s"] == pytest.approx(550.0)
+    assert mod["m"] == pytest.approx(0.1)
+    long_lens = calculate("dof", dict(f=1200.0, N=8.0, c=0.01, ext=76.6))
+    assert long_lens["s"] == pytest.approx(1200.0**2 / 76.6 + 1200.0)
+    # 无穷远对焦
+    inf_d = calculate("dof", dict(f=50.0, N=4.0, c=0.01, ext=0.0))
+    assert math.isinf(inf_d["s"]) and math.isinf(inf_d["sFar"]) and math.isinf(inf_d["totalDOF"])
+    assert inf_d["sNear"] == pytest.approx(62500.0)
+    assert inf_d["frontDOF"] is None and inf_d["backDOF"] is None
+    # 超焦距对焦
+    hyp = calculate("dof", dict(f=50.0, N=4.0, c=0.01, s=62550.0))
+    assert hyp["sNear"] == pytest.approx(62500.0 * 62550.0 / 125000.0)
+    assert math.isinf(hyp["sFar"]) and math.isinf(hyp["backDOF"]) and math.isinf(hyp["totalDOF"])
+    # 反算 F#
+    assert calculate("dof", dict(f=50.0, c=0.01, s=2000.0, dofImg=d["dofImg"]))["N"] == pytest.approx(4.0)
+    assert calculate("dof", dict(f=50.0, c=0.01, s=2000.0, H=d["H"]))["N"] == pytest.approx(4.0)
+    for bad in (
+        dict(f=0, N=4, c=0.01, s=2000),
+        dict(f=50, N=0, c=0.01, s=2000),
+        dict(f=50, N=4, c=0, s=2000),
+        dict(f=50, N=4, c=0.01, s=50),
+        dict(f=50, N=4, c=0.01, ext=-1),
+        dict(f=50, c=0.01, s=2000, dofImg=0),
+        dict(f=50, c=0.01, s=2000, H=50),
+        dict(f=50, c=0.01, s=2000, H=math.inf),
+    ):
+        with pytest.raises(ValueError):
+            calculate("dof", bad)
+
+
+def test_dof_flow_gui(tmp_path, app):
+    from ui.flow import FlowWindow
+
+    w = FlowWindow(tmp_path, False)
+    try:
+        w.show()
+        w.open_module("dof")
+        w.page.task_buttons[1].click()
+        assert w.page.mode == 1
+        assert w.page.caption.text() == "最近对焦距离"
+        w.page.task_buttons[0].click()
+        next(b for b in w.page.findChildren(QPushButton) if b.text() == "对焦 ∞").click()
+        assert math.isinf(w.page.data["s"])
+        for dark in (False, True):
+            w._pref("dark", dark)
+            app.processEvents()
+            assert not w.sketch.grab().isNull()
+    finally:
+        w.close()
+
+
 @pytest.mark.parametrize(
     "key,values",
     [
@@ -94,7 +160,9 @@ def test_invalid(key, values):
 
 
 def test_design_gui(win, app):
-    win.nav["像质与公差"].click()
+    win.nav["成像与衍射"].click()
+    assert win.key == "camera"
+    win.open_module("diffraction")
     assert win.key == "diffraction"
 
     def click(text):

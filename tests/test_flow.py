@@ -264,11 +264,13 @@ def test_promote_caption_with_partial(app):
 def test_single_module_breadcrumb(tmp_path, app):
     w = FlowWindow(tmp_path, False)
     w.show()
-    w.open_module("sag")
-    assert w.path.text().strip() == "镜片几何"
+    assert w.key == "surface_spec"
+    assert w.path.text().strip() == "镜片公差"
     w.open_module("camera")
-    assert w.path.text() == ""
+    assert w.path.text().strip() == "成像与衍射"
     w.open_module("sag")
     assert w.path.text().strip() == "镜片几何"
+    w.open_module("length")
+    assert w.path.text().strip() == "基础换算"
     w.close()
 

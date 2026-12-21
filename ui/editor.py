@@ -4,8 +4,10 @@ from PySide6.QtWidgets import *
 from PySide6.QtCore import Qt, QTimer, QSignalBlocker, Signal
 from core.catalog import REG, calculate, INFINITE
 from core.units import TABLE, show, parse
+from core.fabrication import drawing_indication, wave_fraction
 import math
 from services.clipboard import copy_text
+from ui.typography import mono_font
 
 
 def button(title: str, slot: object, kind: str = "") -> QPushButton:
@@ -138,6 +140,7 @@ class Editor(QWidget):
             t.setMinimumWidth(98)
             line.addWidget(t)
             e = self.fields[k] = QLineEdit()
+            e.setFont(mono_font(15))
             e.setAlignment(Qt.AlignRight)
             e.setAccessibleName(t.text())
             e.setMinimumWidth(88)
@@ -168,7 +171,7 @@ class Editor(QWidget):
             cp.customContextMenuRequested.connect(lambda pos, k=k: self._menu(k, pos))
             cp.setToolTip("单击复制数值，右键选择复制格式")
             line.addWidget(cp)
-            err = self.errors[k] = label("", "error")
+            err = self.errors[k] = label("", "fieldError")
             err.setWordWrap(True)
             err.hide()
             form.addWidget(err)
@@ -413,8 +416,47 @@ class Editor(QWidget):
             " " + u if style == 1 and u not in ("", "DMS") else ""
         )
 
+    def _flash_copied(self, btn: QPushButton, text: str = "已复制 ✓") -> None:
+        """短暂显示复制成功反馈，不阻塞事件循环。"""
+        if not hasattr(self, "_flash_timers"):
+            self._flash_timers = {}
+        if btn in self._flash_timers:
+            self._flash_timers[btn].stop()
+        else:
+            btn.setProperty("_orig_text", btn.text())
+            btn.setProperty("_orig_name", btn.objectName())
+            btn.setProperty("_orig_icon", btn.icon())
+        orig_text = btn.property("_orig_text")
+        orig_name = btn.property("_orig_name")
+        orig_icon = btn.property("_orig_icon")
+        if orig_text:
+            btn.setText(text)
+        btn.setProperty("copied", True)
+        if orig_name != "primary":
+            btn.setObjectName("copied")
+        btn.style().unpolish(btn)
+        btn.style().polish(btn)
+        timer = QTimer(self, singleShot=True, interval=1100)
+
+        def restore():
+            btn.setProperty("copied", False)
+            btn.setObjectName(orig_name)
+            if orig_text:
+                btn.setText(orig_text)
+            if orig_icon is not None and not orig_icon.isNull():
+                btn.setIcon(orig_icon)
+            btn.style().unpolish(btn)
+            btn.style().polish(btn)
+            self._flash_timers.pop(btn, None)
+
+        timer.timeout.connect(restore)
+        self._flash_timers[btn] = timer
+        timer.start()
+
     def _copy(self, k, style=0):
         copy_text(self._text(k, style))
+        if k in self.copies:
+            self._flash_copied(self.copies[k])
 
     def _menu(self, k, pos):
         menu = QMenu(self)
@@ -428,6 +470,16 @@ class Editor(QWidget):
             for k in self.fields
             if k in self.data
         ]
+        if self.key == "surface_spec" and self.valid:
+            model = max(0, self.model.currentIndex())
+            if model == 0:
+                rows.append("国标标注\t" + drawing_indication(self.data, 0))
+                rows.append(
+                    f"面形技术要求参考\tRMS ≈ {wave_fraction(self.data['rmsW'])} (λ={self.data['wlTest']*1e6:.5g}nm)"
+                )
+            else:
+                rows.append("ISO 10110-5\t" + drawing_indication(self.data, model))
         if self.data.get("solutions"):
             rows.append(self.sol.text())
         copy_text("\n".join(rows))
+        self._flash_copied(self.all, "已复制整组 ✓")

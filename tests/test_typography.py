@@ -89,3 +89,37 @@ def test_readout_spacing(app,tmp_path):
     assert faces()[0] in glyph_families(w.page.value.font(),"待输入")
     w.close()
 
+
+def test_mono_cjk_copy_feedback_and_home_search(app, tmp_path, monkeypatch):
+    copied = []
+    monkeypatch.setattr("ui.flow.copy_text", copied.append)
+    monkeypatch.setattr("ui.editor.copy_text", copied.append)
+    w = FlowWindow(tmp_path, False)
+    try:
+        assert not w.notice.isVisible()
+        w._notify("快捷键已被占用")
+        assert w.notice.isVisibleTo(w)
+        w._notify("")
+        assert not w.notice.isVisible()
+        w.open_module("trig")
+        w.page._edit("A", "90")
+        assert w.page.fields["tan"].text() == "无定义"
+        assert "SimSun" not in glyph_families(w.page.fields["tan"].font(), "无定义")
+        w.open_module("surface_spec")
+        w.page.copy_main.click()
+        assert copied[-1] == "N=2  ΔN=0.1"
+        assert w.page.copy_main.property("copied") is True
+        w.page.all.click()
+        assert "国标标注\tN=2  ΔN=0.1" in copied[-1]
+        assert w.page.all.property("copied") is True
+        w._go("首页")
+        w.home_query.setText("景深")
+        app.processEvents()
+        heads = [lb.text() for lb in w.home_list.findChildren(QLabel, "head")]
+        assert heads == [REG["dof"].title]
+        w.home_query.setText("不存在的工具xyz")
+        app.processEvents()
+        assert not w.home_list.findChildren(QLabel, "head")
+    finally:
+        w.close()
+

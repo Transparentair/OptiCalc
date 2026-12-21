@@ -43,6 +43,7 @@ def test_bench_modes(app, key):
 def test_bench_workflow(app, tmp_path):
     w = BenchWindow(tmp_path, False)
     w.show()
+    w.open_module("sag")
     p = w.page
     p.pick_goal(p.goal.findData("R"))
     p.fields["z"].selectAll()

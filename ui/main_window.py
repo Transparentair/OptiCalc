@@ -10,6 +10,7 @@ from services.hotkey import Hotkey
 from visualization.views import Sketch, Plot
 from core.catalog import REG
 from core.units import show
+from ui.typography import mono_font
 
 
 class BrandMark(QWidget):
@@ -86,9 +87,9 @@ class Window(QMainWindow):
         area = self.screen().availableGeometry()
         self.resize(min(1200, area.width() - 20), min(780, area.height() - 48))
         self.setMinimumSize(730, 440)
-        self.key = c.get("current", "sag")
+        self.key = c.get("current", "surface_spec")
         if self.key not in REG:
-            self.key = "sag"
+            self.key = "surface_spec"
         self.floating = False
         self.nav = {}
         self.hot = Hotkey(self.toggle)
@@ -116,13 +117,11 @@ class Window(QMainWindow):
         for name in [
             "首页",
             "常用收藏",
-            "基础数学",
-            "角度转换",
-            "三角函数",
-            "几何光学",
+            "镜片公差",
             "镜片几何",
-            "探测器与视场",
-            "像质与公差",
+            "几何光学",
+            "成像与衍射",
+            "基础换算",
             "历史记录",
             "设置",
         ]:
@@ -142,6 +141,7 @@ class Window(QMainWindow):
         bar.addWidget(self.path, 1)
         self.notice = label("", "error")
         bar.addWidget(self.notice)
+        self.notice.hide()
         bar.addWidget(button("悬浮计算器", self.toggle))
         self.rightbtn = button("收起图解", self._right)
         bar.addWidget(self.rightbtn)
@@ -159,10 +159,13 @@ class Window(QMainWindow):
         self.tabs = box(middle, True)
         self.holder = QStackedWidget()
         middle.addWidget(self.holder, 1)
-        self.side = QWidget(objectName="panel")
+        self.side = QWidget(objectName="scrollBody")
         right = QVBoxLayout(self.side)
-        right.setContentsMargins(16, 15, 16, 12)
-        cap = box(right, True)
+        right.setContentsMargins(6, 2, 2, 4)
+        right.setSpacing(10)
+        fig_box = box(right, False, "card", 12)
+        fig_box.setSpacing(6)
+        cap = box(fig_box, True)
         cap.addWidget(label("实时图解", "head"), 1)
         self.plotbtn = button("函数曲线", self._plot)
         cap.addWidget(self.plotbtn)
@@ -171,20 +174,25 @@ class Window(QMainWindow):
         self.chart = Plot()
         self.fig.addWidget(self.sketch)
         self.fig.addWidget(self.chart)
-        right.addWidget(self.fig, 3)
-        right.addWidget(label("示意图未按比例绘制。长度单位 mm，角度单位 °。", "sub"))
-        right.addSpacing(12)
-        right.addWidget(label("计算公式", "head"))
+        fig_box.addWidget(self.fig, 3)
+        fig_note = label("示意图未按比例绘制。长度单位 mm，角度单位 °。", "sub")
+        fig_note.setWordWrap(True)
+        fig_box.addWidget(fig_note)
+        formula_box = box(right, False, "card", 12)
+        formula_box.setSpacing(6)
+        formula_box.addWidget(label("计算公式", "head"))
+        formula_inner = box(formula_box, False, "formulaCard", 10)
         self.formula = label("")
-        self.formula.setFont(QFont("Consolas", 11))
+        self.formula.setFont(mono_font(14))
         self.formula.setWordWrap(True)
         self.formula.setTextInteractionFlags(Qt.TextSelectableByMouse)
-        right.addWidget(self.formula)
-        right.addSpacing(12)
-        right.addWidget(label("参数与适用条件", "head"))
-        self.note = label("")
+        formula_inner.addWidget(self.formula)
+        note_box = box(right, False, "card", 12)
+        note_box.setSpacing(6)
+        note_box.addWidget(label("参数与适用条件", "head"))
+        self.note = label("", "sub")
         self.note.setWordWrap(True)
-        right.addWidget(self.note)
+        note_box.addWidget(self.note)
         right.addStretch(1)
         self.sidearea = scroll(self.side)
         self.sidearea.setMinimumWidth(300)
@@ -202,8 +210,19 @@ class Window(QMainWindow):
         self.mini = Mini(self)
         self._settings()
         self._history()
-        self.home = QWidget()
+        self.home = QWidget(objectName="scrollBody")
         self.homebox = QVBoxLayout(self.home)
+        self.homebox.setContentsMargins(4, 2, 6, 8)
+        self.homebox.setSpacing(10)
+        self.home_query = QLineEdit()
+        self.home_query.setPlaceholderText("搜索工具名称、分类或公式...")
+        self.home_query.setClearButtonEnabled(True)
+        self.home_query.textChanged.connect(lambda: self._render_home(self.home_mode))
+        self.home_mode = "首页"
+        self.home_list = QWidget(objectName="scrollBody")
+        self.home_list_box = QVBoxLayout(self.home_list)
+        self.home_list_box.setContentsMargins(0, 0, 0, 0)
+        self.home_list_box.setSpacing(10)
         self.homearea = scroll(self.home)
         self.stack.addWidget(self.homearea)
         self._theme()
@@ -229,6 +248,7 @@ class Window(QMainWindow):
             return
         self.sketch.key = self.key
         self.sketch.dark = self.cfg["dark"]
+        self.sketch.model = max(0, self.page.model.currentIndex())
         self.sketch.data = self.page.data if self.page.valid else {}
         self.sketch.update()
         if self.fig.currentIndex():
@@ -284,16 +304,25 @@ class Window(QMainWindow):
         for n in peers:
             tab = button(
                 {
+                    "surface_spec": "面形公差",
+                    "wavefront": "波前换算",
+                    "sag": "矢高",
+                    "fabrication": "加工",
+                    "steepness": "陡度",
+                    "airgap": "隔圈",
+                    "curve": "曲率",
                     "aperture": "F 数",
                     "lens_power": "单片",
                     "doublet": "双组",
                     "achromat": "消色差",
                     "plate": "平板",
-                    "steepness": "陡度",
-                    "airgap": "隔圈",
-                    "curve": "曲率",
-                    "sag": "矢高",
-                    "fabrication": "加工",
+                    "camera": "探测器与视场",
+                    "dof": "景深与对焦",
+                    "diffraction": "衍射与采样",
+                    "length": "长度",
+                    "angle": "角度",
+                    "trig": "三角函数",
+                    "triangle": "直角三角形",
                 }.get(n, REG[n].title),
                 lambda n=n: self.open_module(n),
                 "primary" if n == k else "",
@@ -341,39 +370,99 @@ class Window(QMainWindow):
             self._results()
             self.stack.setCurrentWidget(self.history)
         else:
+            self.home_mode = name
             self.stack.setCurrentWidget(self.homearea)
-            _empty(self.homebox)
-            self.homebox.addWidget(label(name, "title"))
-            order = self.cfg["order"] = [
-                k for k in dict.fromkeys(self.cfg["order"] + list(REG)) if k in REG
+            if self.homebox.indexOf(self.home_query) < 0:
+                self.home_head = label(name, "title")
+                head_row = box(self.homebox, True)
+                head_row.addWidget(self.home_head, 1)
+                self.home_query.setMaximumWidth(280)
+                head_row.addWidget(self.home_query)
+                self.homebox.addWidget(self.home_list)
+                self.homebox.addStretch()
+            self.home_head.setText(name)
+            self.home_query.setVisible(name == "首页")
+            self._render_home(name)
+
+    def _render_home(self, name):
+        _empty(self.home_list_box)
+        order = self.cfg["order"] = [
+            k for k in dict.fromkeys(self.cfg["order"] + list(REG)) if k in REG
+        ]
+        seq = (
+            order
+            if name == "首页"
+            else [k for k in order if k in self.cfg["favorites"]]
+        )
+        kw = self.home_query.text().strip().lower() if name == "首页" else ""
+        if kw:
+            seq = [
+                k for k in seq
+                if kw in REG[k].title.lower()
+                or kw in REG[k].category.lower()
+                or kw in REG[k].formula.lower()
             ]
-            seq = (
-                order
-                if name == "首页"
-                else [k for k in order if k in self.cfg["favorites"]]
-            )
-            if not seq:
-                self.homebox.addWidget(
-                    label("暂无收藏。在计算页选择“收藏”后，模块将显示在此处。", "sub")
+        if not seq:
+            empty_card = box(self.home_list_box, False, "card", 16)
+            empty_card.addWidget(
+                label(
+                    "未找到匹配的工具。" if kw else "暂无收藏。在计算页点击“收藏”后，模块将显示在此处。",
+                    "sub",
                 )
-            for i, k in enumerate(seq):
-                row = box(self.homebox, True, "panel", 10)
-                t = box(row)
-                t.addWidget(label(REG[k].title, "head"))
-                t.addWidget(
-                    label(
-                        REG[k].category + "    /    " + REG[k].formula.splitlines()[0],
-                        "sub",
+            )
+            return
+
+        def add_grid(items, allow_move=False):
+            wrap = QWidget(objectName="scrollBody")
+            grid = QGridLayout(wrap)
+            grid.setContentsMargins(0, 0, 0, 0)
+            grid.setSpacing(10)
+            grid.setColumnStretch(0, 1)
+            grid.setColumnStretch(1, 1)
+            for idx, k in enumerate(items):
+                pos = order.index(k)
+                card = QWidget(objectName="homeCard")
+                lay = QVBoxLayout(card)
+                lay.setContentsMargins(12, 10, 12, 10)
+                lay.setSpacing(6)
+                top_row = box(lay, True)
+                ttl = label(REG[k].title, "head")
+                ttl.setWordWrap(True)
+                top_row.addWidget(ttl, 1)
+                if k in self.cfg["favorites"]:
+                    top_row.addWidget(label("★", "sub"))
+                fml = label(REG[k].formula.splitlines()[0], "sub")
+                fml.setWordWrap(True)
+                lay.addWidget(fml)
+                lay.addStretch()
+                act = box(lay, True)
+                if allow_move:
+                    for delta, s in [(-1, "↑"), (1, "↓")]:
+                        b = button(s, lambda i=pos, j=pos + delta: self._move(i, j))
+                        b.setEnabled(0 <= pos + delta < len(order))
+                        b.setFixedWidth(30)
+                        act.addWidget(b)
+                act.addStretch()
+                act.addWidget(
+                    button(
+                        "打开",
+                        lambda k=k: self.open_module(k),
+                        "primary" if k == "surface_spec" else "",
                     )
                 )
-                row.addStretch()
-                if name == "首页":
-                    for delta, s in [(-1, "↑"), (1, "↓")]:
-                        b = button(s, lambda i=i, j=i + delta: self._move(i, j))
-                        b.setEnabled(0 <= i + delta < len(seq))
-                        row.addWidget(b)
-                row.addWidget(button("打开", lambda k=k: self.open_module(k)))
-            self.homebox.addStretch()
+                grid.addWidget(card, idx // 2, idx % 2)
+            self.home_list_box.addWidget(wrap)
+
+        if name == "首页" and not kw:
+            cats = []
+            for k in seq:
+                if REG[k].category not in cats:
+                    cats.append(REG[k].category)
+            for cat in cats:
+                self.home_list_box.addWidget(label(cat, "group"))
+                add_grid([k for k in seq if REG[k].category == cat], allow_move=True)
+        else:
+            add_grid(seq, allow_move=False)
 
     def _move(self, i, j):
         v = self.cfg["order"]
@@ -400,7 +489,10 @@ class Window(QMainWindow):
 
     def _results(self):
         self.items.clear()
-        self.records = self.store.search(self.query.text())
+        self.records = [
+            row for row in self.store.search(self.query.text())
+            if row[3].get("key") in REG
+        ]
         for i, t, n, s in self.records:
             m = REG[s["key"]]
             vals = []
@@ -511,21 +603,25 @@ class Window(QMainWindow):
                 ed.refresh()
         self.autosave.start()
 
+    def _notify(self, msg: str) -> None:
+        self.notice.setText(msg)
+        self.notice.setVisible(bool(msg))
+
     def _bind(self):
         seq = self.keys.keySequence().toString(QKeySequence.PortableText)
         if seq == "Ctrl+Shift+M":
-            self.notice.setText("该快捷键已用于切换主窗口和悬浮窗")
+            self._notify("该快捷键已用于切换主窗口和悬浮窗")
             return
         if (self.hot.ident and seq == self.cfg["hotkey"]) or self.hot.bind(seq):
             self.cfg["hotkey"] = seq
-            self.notice.setText("")
+            self._notify("")
             self.keys.setToolTip("已应用")
             self.store.save()
         else:
             self._key_error()
 
     def _key_error(self):
-        self.notice.setText(
+        self._notify(
             {
                 5: "全局快捷键不可用。窗口内可用 Ctrl+Shift+M。",
                 1409: "快捷键已被占用。请在设置中更改。",
@@ -581,4 +677,5 @@ def _empty(layout):
         w = layout.takeAt(0).widget()
         if w:
             w.hide()
+            w.setParent(None)
             w.deleteLater()

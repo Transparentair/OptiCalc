@@ -3,16 +3,20 @@ import re
 from PySide6.QtCore import Qt, QPoint
 from PySide6.QtGui import QColor, QPainter, QPen, QPixmap, QIcon, QFont
 from PySide6.QtWidgets import (
-    QComboBox, QLabel, QScrollArea, QPushButton, QMenu, QSizePolicy,
+    QComboBox, QFrame, QLabel, QScrollArea, QPushButton, QMenu, QSizePolicy,
+    QVBoxLayout, QWidget,
 )
 from .editor import Editor, box, button, label
 from .main_window import Window
-from .typography import Reading, ui_font
+from .tokens import palette
+from .typography import Reading, ui_font, mono_font
 from core.catalog import REG
 
 
 DIRECT = {"angle", "length", "curve"}
 PRIORITY = {
+    "surface_spec": "dR N dn dh pv rms rmsW lower upper",
+    "dof": "totalDOF s sNear sFar dofImg ext H dofImgHalf frontDOF backDOF N W m",
     "curve": "R C", "angle": "° DMS rad", "length": "mm μm nm",
     "trig": "A sin cos tan", "triangle": "h A b k a B",
     "sag": "z R D", "fabrication": "ET CT minT clearT K mass",
@@ -41,6 +45,10 @@ def ordered_outputs(key, pair):
         rank = ["R1", "R2"] + rank
     if key == "diffraction":
         rank = ["W", "p", "wrms"] + rank
+    if key == "dof" and "N" not in known:
+        rank.insert(0, "N")
+    elif key == "dof" and "s" not in known:
+        rank.insert(0, "s")
     return [k for k in dict.fromkeys(rank + list(REG[key].labels)) if k not in known]
 
 
@@ -49,8 +57,10 @@ def glyph(code, color):
     pix.fill(Qt.transparent)
     p = QPainter(pix)
     p.setRenderHint(QPainter.Antialiasing)
-    p.setPen(QPen(QColor(color), 2))
-    if code:
+    p.setPen(QPen(QColor(color), 2.4, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+    if code == -1:
+        p.drawPolyline([QPoint(9, 21), QPoint(17, 29), QPoint(31, 12)])
+    elif code:
         font = QFont("Segoe MDL2 Assets")
         font.setPixelSize(31)
         p.setFont(font)
@@ -109,7 +119,7 @@ class BenchEditor(Editor):
         self.value.setMinimumWidth(130)
         readout.addWidget(self.caption)
         readout.addWidget(self.value, 1)
-        self.copy_main = button("复制", lambda: self._copy(self.main), "copy")
+        self.copy_main = button("复制", self._copy_primary, "copy")
         readout.addWidget(self.copy_main)
         menu = QMenu(self)
         for i, text in enumerate(("仅数值", "数值和单位", "科学计数")):
@@ -125,12 +135,22 @@ class BenchEditor(Editor):
         readout.setSpacing(9)
         self.scroller = self.findChild(QScrollArea)
         form = self.form
+        page = form.parentWidget()
+        page.setObjectName("scrollBody")
         while form.count():
             item = form.takeAt(0)
             if item.widget():
                 item.widget().hide()
-        form.setContentsMargins(10, 6, 10, 8)
-        form.setSpacing(7)
+        form.setContentsMargins(0, 2, 0, 2)
+        form.setSpacing(8)
+        self.in_card = QWidget(objectName="card")
+        self.in_layout = QVBoxLayout(self.in_card)
+        self.in_layout.setContentsMargins(8, 7, 8, 7)
+        self.in_layout.setSpacing(6)
+        self.out_card = QWidget(objectName="card")
+        self.out_layout = QVBoxLayout(self.out_card)
+        self.out_layout.setContentsMargins(8, 7, 8, 7)
+        self.out_layout.setSpacing(6)
         self.in_head = label("", "group")
         self.out_head = label("", "group")
         self.more = button("展开其余参数", self.sync_rows)
@@ -169,6 +189,15 @@ class BenchEditor(Editor):
         super()._fail(k, msg, active)
         if hasattr(self, "feedback"):
             self.warn(self._name(k) + "  /  " + msg)
+
+    def _copy_primary(self):
+        self._copy(self.main)
+        self._flash_copied(self.copy_main)
+
+    def _flash_copied(self, btn, text="已复制 ✓"):
+        super()._flash_copied(btn, text)
+        if not btn.property("_orig_text") and hasattr(self, "_check_icon"):
+            btn.setIcon(self._check_icon)
 
     def _format(self, k, copy=False, sci=False):
         result = super()._format(k, copy, sci)
@@ -215,34 +244,44 @@ class BenchEditor(Editor):
             return
         self.order = state
         form = self.form
-        while form.count():
-            item = form.takeAt(0)
-            if item.widget() and item.widget() not in self.errors.values():
-                item.widget().hide()
+        for lay in (form, self.in_layout, self.out_layout):
+            while lay.count():
+                item = lay.takeAt(0)
+                if item.widget() and item.widget() not in self.errors.values():
+                    item.widget().hide()
         self.goal.setEnabled(not free)
         self.in_head.setText("输入参数" if not free else "参数换算")
         self.out_head.setText("计算结果")
-        def add(w):
-            form.addWidget(w)
+
+        def add(lay, w):
+            lay.addWidget(w)
             w.show()
-        def field(k):
-            add(self.rows[k])
-            form.addWidget(self.errors[k])
-        add(self.in_head)
+
+        def field(lay, k):
+            add(lay, self.rows[k])
+            lay.addWidget(self.errors[k])
+
+        add(self.in_layout, self.in_head)
         for k in (self.fields if free else pair):
-            field(k)
+            field(self.in_layout, k)
+        add(form, self.in_card)
         if not free:
-            add(self.out_head)
+            add(self.out_layout, self.out_head)
             outputs = ordered_outputs(self.key, pair)
-            for k in outputs[:5]:
-                field(k)
-            if len(outputs) > 5:
-                self.more.setText("收起明细" if self.more.isChecked() else f"展开明细，共 {len(outputs)-5} 项")
-                add(self.more)
+            limit = 7 if self.key == "surface_spec" else 5
+            for k in outputs[:limit]:
+                field(self.out_layout, k)
+            if len(outputs) > limit:
+                self.more.setText("收起明细" if self.more.isChecked() else f"展开明细，共 {len(outputs)-limit} 项")
+                add(self.out_layout, self.more)
                 if self.more.isChecked():
-                    for k in outputs[5:]:
-                        field(k)
-        form.addWidget(self.sol)
+                    for k in outputs[limit:]:
+                        field(self.out_layout, k)
+            self.out_layout.addWidget(self.sol)
+            add(form, self.out_card)
+        else:
+            self.in_layout.addWidget(self.sol)
+            self.out_card.hide()
         self.sol.setVisible(bool(self.data.get("solutions")))
         form.addStretch()
         if not self.more.isChecked():
@@ -260,15 +299,23 @@ class BenchWindow(Window):
         left = rail.widget()
         left.setObjectName("rail")
         left.findChild(QLabel, "sub").hide()
-        left.layout().setSpacing(4)
+        left_lay = left.layout()
+        left_lay.setSpacing(3)
+        left_lay.setContentsMargins(8, 12, 8, 10)
         for i, (name, b) in enumerate(self.nav.items()):
-            b.setText("   " + name)
-        self.side.setObjectName("drawing")
+            b.setText("  " + name)
+        # 在常用区与业务区之间、以及业务区与历史/设置之间加入精致分隔线
+        for anchor in ("镜片公差", "历史记录"):
+            idx = left_lay.indexOf(self.nav[anchor])
+            if idx > 0:
+                sep = QFrame()
+                sep.setObjectName("divider")
+                left_lay.insertWidget(idx, sep)
+        self.side.setObjectName("scrollBody")
         self.path.setObjectName("sub")
-        self.formula.setFont(ui_font(15))
-        self.centralWidget().layout().setSpacing(16)
-        self.side.layout().setContentsMargins(22, 12, 14, 14)
-        self.tabs.setSpacing(0)
+        self.formula.setFont(mono_font(14))
+        self.centralWidget().layout().setSpacing(14)
+        self.tabs.setSpacing(2)
         self.open_module(self.key)
         self._theme()
 
@@ -285,13 +332,16 @@ class BenchWindow(Window):
 
     def _theme(self):
         from .bench_style import sheet
+        tok = palette(self.cfg["dark"])
         css = sheet(self.cfg["dark"])
-        color = "#b5bfcb" if self.cfg["dark"] else "#60728b"
-        codes = [0xE80F, 0xE734, 0xE8EF, 0xE7AD, 0xE9D9, 0xE81E, 0xE91B, 0xE722, 0xE9D2, 0xE81C, 0xE713]
+        color = tok["ink_muted"]
+        codes = [0xE80F, 0xE734, 0xE8A5, 0xE91B, 0xE81E, 0xE722, 0xE8EF, 0xE81C, 0xE713]
         for b, code in zip(self.nav.values(), codes):
             b.setIcon(glyph(code, color))
-        copy_icon = glyph(0, color)
+        copy_icon = glyph(0, tok["primary"])
+        check_icon = glyph(-1, tok["success"])
         for ed in self.editors.values():
+            ed._check_icon = check_icon
             for k, b in ed.copies.items():
                 b.setText("")
                 b.setIcon(copy_icon)

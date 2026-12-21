@@ -53,6 +53,7 @@ def test_precision(win):
 
 
 def test_history(win):
+    win.open_module("sag")
     e = win.page
     e.units["R"].setCurrentText("cm")
     typein(e, "R", "-20")
@@ -109,6 +110,7 @@ def test_angle_and_trig(win):
 
 
 def test_locks(win):
+    win.open_module("sag")
     e = win.page
     e.locks["D"].setChecked(True)
     typein(e, "z", "10")
@@ -136,6 +138,7 @@ def test_camera(win):
 
 
 def test_settings(win, app):
+    win.open_module("sag")
     win._pref("dark", True)
     win._pref("style", "固定小数")
     win._pref("digits", 3)
@@ -147,9 +150,11 @@ def test_settings(win, app):
 
 def test_reopen(tmp_path, app):
     a = Window(tmp_path, False)
+    assert a.key == "surface_spec"
     typein(a.page, "R", "1000/3")
     a.close()
     b = Window(tmp_path, False)
+    assert b.key == "surface_spec"
     assert b.page.data["R"] == 1000 / 3
     b.close()
 

@@ -296,3 +296,69 @@ def wavefront(v, model=0):
         sTrans=_strehl(t / k),
         sRefl=_strehl(r / k),
     )
+
+
+def dof(v: dict[str, float], model: int = 0) -> dict:
+    """空气中薄透镜近轴模型（瞳倍率 = 1），计算超焦距、景深、像方焦深及调焦行程/MOD。"""
+    f, c = v["f"], v["c"]
+    require(m.isfinite(f) and f > 0, "焦距须为有限正值")
+    require(m.isfinite(c) and c > 0, "允许弥散圆须为有限正值")
+    if "ext" in v:
+        N, ext = v["N"], v["ext"]
+        require(m.isfinite(ext) and ext >= 0, "调焦行程不能为负且须为有限值")
+        s = m.inf if ext == 0 else f * f / ext + f
+    elif "dofImg" in v:
+        s, dof_img = v["s"], v["dofImg"]
+        require(m.isfinite(dof_img) and dof_img > 0, "全焦深须为有限正值")
+        require(s > f, "对焦物距须大于焦距")
+        mag = 0.0 if m.isinf(s) else f / (s - f)
+        N = (dof_img / (2 * c)) / (1 + mag)
+    elif "H" in v:
+        s, H = v["s"], v["H"]
+        require(m.isfinite(H) and H > f, "超焦距须大于焦距且为有限值")
+        N = f * f / (c * (H - f))
+    else:
+        N, s = v["N"], v["s"]
+    require(m.isfinite(N) and N > 0, "标称 F 数须为有限正值")
+    require(s > f, "对焦物距须大于焦距")
+    H0 = f * f / (N * c)
+    H = H0 + f
+    if m.isinf(s):
+        ext = 0.0
+        mag = 0.0
+        W = N
+        s_near = H0
+        s_far = m.inf
+        front_dof = None
+        back_dof = None
+        total_dof = m.inf
+    else:
+        ext = f * f / (s - f)
+        mag = f / (s - f)
+        W = N * (1 + mag)
+        s_near = H0 * s / (H0 + (s - f))
+        front_dof = s - s_near
+        if s >= H:
+            s_far = m.inf
+            back_dof = m.inf
+            total_dof = m.inf
+        else:
+            s_far = H0 * s / (H0 - (s - f))
+            back_dof = s_far - s
+            total_dof = s_far - s_near
+    dof_img_half = W * c
+    return dict(
+        N=N,
+        s=s,
+        ext=ext,
+        H=H,
+        sNear=s_near,
+        sFar=s_far,
+        frontDOF=front_dof,
+        backDOF=back_dof,
+        totalDOF=total_dof,
+        dofImgHalf=dof_img_half,
+        dofImg=2 * dof_img_half,
+        m=mag,
+        W=W,
+    )

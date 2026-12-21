@@ -60,6 +60,15 @@ def main() -> int:
                 assert abs(win.editors["steepness"].data["Cmax"] - 0.022) < 1e-12
                 assert win.editors["airgap"].data["gMin"] == 5
                 assert win.editors["wavefront"].data["wRefl"] > 2
+                win._go("镜片公差")
+                assert win.key == "surface_spec"
+                assert win.editors["surface_spec"].data["dh"] > 0
+                assert win.editors["surface_spec"].data["rmsW"] > 0
+                win._go("成像与衍射")
+                assert win.key == "camera"
+                assert win.editors["dof"].data["totalDOF"] > 0
+                win._go("基础换算")
+                assert win.key == "length"
                 win.toggle()
                 app.processEvents()
                 assert win.mini.isVisible()

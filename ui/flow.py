@@ -6,7 +6,9 @@ from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import QGridLayout, QWidget, QPushButton
 
 from core.catalog import INFINITE
+from core.fabrication import drawing_indication
 from core.units import parse
+from services.clipboard import copy_text
 from ui.bench import BenchEditor, BenchWindow
 from ui.editor import button, label, scroll
 
@@ -14,6 +16,18 @@ AUTO = {"sag", "triangle", "aperture", "doublet", "achromat", "plate"}
 # Each task maps to one or more catalog modes. A second step is only required
 # when the task has multiple possible measurement sources.
 TASKS = {
+    "surface_spec": [
+        ("国标 N + ΔN", (0,)),
+        ("公差 ±ΔR + PV", (5,)),
+        ("按 RMS (λ/X)", (2, 6, 10)),
+        ("SAG / 混合", (9, 1, 3, 4, 7, 8, 11)),
+    ],
+    "dof": [
+        ("算景深与焦深", (0,)),
+        ("算最近对焦距离", (1,)),
+        ("按焦深反算 F#", (2,)),
+        ("按超焦距反算 F#", (3,)),
+    ],
     "trig": [("角度", (0, 1)), ("反三角函数", (2, 3, 4)), ("坐标", (5,))],
     "fabrication": [("已知中心厚度", (0,)), ("已知边缘厚度", (1,))],
     "airgap": [("已知轴上间隔", (0,)), ("已知边缘间隙", (1,)), ("已知隔圈高度", (2,))],
@@ -56,6 +70,8 @@ class FlowEditor(BenchEditor):
         self.undo = button("撤销切换", self.revert, "copy")
         toolbar.layout().addWidget(self.undo)
         self.undo.hide()
+        if self.key == "surface_spec":
+            self.format_btn.hide()
         self.task_buttons = []
         self.options = {}
         self.actions = {}
@@ -73,7 +89,7 @@ class FlowEditor(BenchEditor):
                 layout.addWidget(b, i // cols, i % cols)
         if self.mod.models:
             for i, caption in enumerate(self.mod.models):
-                b = button(caption.split(" · ")[0], lambda i=i: self.change_model(i), "choice")
+                b = button(caption.split(" · ")[0], lambda i=i: self.change_model(i), "modelBtn")
                 b.setCheckable(True)
                 toolbar.layout().insertWidget(i, b)
             self.model_buttons = [toolbar.layout().itemAt(i).widget()
@@ -86,7 +102,7 @@ class FlowEditor(BenchEditor):
                     self.actions[k] = b
         for unit in self.units.values():
             unit.setObjectName("unit")
-        self.panel = QWidget(objectName="panel")
+        self.panel = QWidget(objectName="card")
         self.grid = QGridLayout(self.panel)
         self.grid.setContentsMargins(6, 2, 6, 6)
         self.grid.setSpacing(8)
@@ -113,6 +129,20 @@ class FlowEditor(BenchEditor):
             self.pause_output()
             return
         pair = self.mod.modes[self.mode]
+        if self.key == "surface_spec":
+            model = max(0, self.model.currentIndex())
+            est = bool(set(pair) & {"rms", "rmsW"})
+            if model == 0:
+                self.caption.setText("估算国标标注" if est else "国标标注")
+            else:
+                self.caption.setText("估算 ISO 标注" if est else "ISO 标注")
+            if self.valid:
+                callout = drawing_indication(self.data, model)
+                self.value.setText(callout)
+                self.value.setToolTip(callout)
+                self.copy_main.setEnabled(True)
+        elif self.key == "dof" and self.mode == 1:
+            self.caption.setText("最近对焦距离")
         self.undo.setVisible(self.backup is not None)
         for i, b in enumerate(getattr(self, "model_buttons", [])):
             b.setChecked(self.model.currentIndex() == i)
@@ -122,7 +152,10 @@ class FlowEditor(BenchEditor):
         if self.tasks:
             for b, (_, indices) in zip(self.task_buttons, self.tasks):
                 b.setChecked(self.mode in indices)
-            self.hint.setText(self.source(self.mode))
+            hint = self.source(self.mode)
+            if self.key == "surface_spec" and self.model.currentIndex() == 2:
+                hint += " · 尺寸处保留 ±ΔR"
+            self.hint.setText(hint)
         if not self.automatic:
             return
         known = set(self.values) | set(self.partial)
@@ -324,8 +357,33 @@ class FlowEditor(BenchEditor):
         self.fields[k].setFocus()
         self.scroller.ensureWidgetVisible(self.fields[k])
 
+    def _copy_primary(self):
+        if self.key == "surface_spec" and self.valid:
+            copy_text(drawing_indication(self.data, max(0, self.model.currentIndex())))
+            self._flash_copied(self.copy_main)
+            return
+        super()._copy_primary()
+
     def source(self, i):
         pair = self.mod.modes[i]
+        if self.key == "surface_spec":
+            short = dict(
+                N="光圈 N",
+                dR="±ΔR",
+                dh="SAG (A)",
+                dn="局部光圈 ΔN",
+                pv="PV (IRR)",
+                rmsW="RMS (λ)",
+                rms="RMS (nm)",
+            )
+            return f"已知 {short[pair[-2]]} + {short[pair[-1]]}"
+        if self.key == "dof":
+            return (
+                "已知 对焦物距 s",
+                "已知 最大调焦行程 Δv",
+                "已知 全焦深 2δv",
+                "已知 超焦距 H",
+            )[i]
         if self.key in ("camera", "wavefront", "fabrication", "airgap"):
             return "已知 " + self._name(pair[-1])
         if self.key == "diffraction":

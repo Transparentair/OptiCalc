@@ -4,6 +4,69 @@ import math
 from core.optics import require, sphere
 
 
+def radius_tolerance(v: dict[str, float], model: int = 0) -> dict:
+    """空气中样板干涉的近轴换算。检测直径、半径和波长均以 mm 计。"""
+    R, D, wl = (v[k] for k in ("R", "D", "wlTest"))
+    require(math.isfinite(R) and R != 0, "标称半径须为有限非零值")
+    require(0 < D <= 2 * abs(R), "检测直径须为正且不超过 2|R|")
+    require(wl > 0, "检测波长须为正")
+    if "dR" in v:
+        dh = v["dR"] * (D / R) ** 2 / 8
+    elif "dh" in v:
+        dh = v["dh"]
+    else:
+        dh = v["N"] * wl / 2
+    require(dh >= 0, "光圈数和公差幅值不能为负")
+    delta = 8 * dh * (R / D) ** 2
+    require(delta < abs(R), "公差达到标称半径，超出小偏差近似范围")
+    return dict(dR=delta, lower=R - delta, upper=R + delta, dh=dh, N=2 * dh / wl)
+
+
+def irregularity(v: dict[str, float], model: int = 0) -> dict:
+    """去除功率后的表面高度。ΔN（δN）按等效条纹间距定义，rmsW 为表面 RMS 波数（λ）。"""
+    wl, ratio = v["wlTest"], v["kpr"]
+    require(wl > 0, "检测波长须为正")
+    require(ratio >= 2, "去均值的残余面形要求 PV/RMS ≥ 2")
+    if "dn" in v:
+        pv = v["dn"] * wl / 2
+    elif "pv" in v:
+        pv = v["pv"]
+    elif "rmsW" in v:
+        pv = v["rmsW"] * wl * ratio
+    else:
+        pv = v["rms"] * ratio
+    require(pv >= 0, "ΔN、PV 和 RMS 不能为负")
+    rms = pv / ratio
+    return dict(dn=2 * pv / wl, pv=pv, rms=rms, rmsW=rms / wl)
+
+
+def surface_spec(v: dict[str, float], model: int = 0) -> dict:
+    """同一球面、同一评价口径和波长。独立给定功率与去功率残余面形。"""
+    return radius_tolerance(v) | irregularity(v)
+
+
+def iso_indication(data: dict, separate_radius: bool = False) -> str:
+    """按表面高度 nm 标注，不附加未指定的 C 或 RMSi。"""
+    power = "—" if separate_radius else f"{data['dh'] * 1e6:.10g} nm"
+    return f"3/{power}({data['pv'] * 1e6:.10g} nm)"
+
+
+def wave_fraction(waves: float) -> str:
+    """将波数格式化为常见图纸写法（如 λ/50、λ/40 或 0.8 λ）。"""
+    if waves == 0:
+        return "0"
+    if 0 < waves <= 0.5:
+        return f"λ/{1 / waves:.4g}"
+    return f"{waves:.4g} λ"
+
+
+def drawing_indication(data: dict, model: int = 0) -> str:
+    """model=0 为国标 N/ΔN，model=1 为 ISO 3/A(B)，model=2 为 ISO 半径另注 3/—(B)。"""
+    if model == 0:
+        return f"N={data['N']:.5g}  ΔN={data['dn']:.5g}"
+    return iso_indication(data, separate_radius=(model == 2))
+
+
 def edge_geometry(radius: float, diameter: float) -> dict:
     """给带符号 R 和全直径 D，计算矢高、陡度比、法线角和斜率绝对值。赤道斜率无定义。"""
     surface = sphere({"R": radius, "D": diameter})
