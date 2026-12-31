@@ -5,7 +5,7 @@ import numpy as np
 import pyqtgraph as pg
 from PySide6.QtWidgets import QWidget
 from PySide6.QtGui import QPainter, QPen, QColor, QPolygonF, QFont
-from PySide6.QtCore import Qt, QPointF, QRectF
+from PySide6.QtCore import Qt, QPointF, QRectF, Signal
 from core.units import L
 from ui.tokens import palette
 from ui.typography import ui_font
@@ -83,7 +83,7 @@ class Sketch(QWidget):
                 line(x, 31, x + 125 * m.sqrt(1 - u * u), 31 + 125 * u, TEAL)
                 dot(x, 31, GOLD)
                 txt(268, 81, f"θ = {d['theta']:.2f}°")
-                txt(244, 148, f"|R|min = {d['Rmin']:.5g} mm")
+                txt(244, 148, "|R|min = ∞" if not m.isfinite(d["Rmin"]) else f"|R|min = {d['Rmin']:.5g} mm")
                 for a, b, color in [
                     (0, 0.55, TEAL),
                     (0.55, 0.7, GOLD),
@@ -234,7 +234,7 @@ class Sketch(QWidget):
                         line(x, 36, x, 120, ink, 1)
                     txt(51, 50, "N", w=54)
                     txt(130, 50, f"{d['N']:.5g}", BLUE, w=96, weight=QFont.DemiBold)
-                    txt(209, 50, "ΔN", w=54)
+                    txt(209, 50, "估ΔN" if d["rmsInput"] else "ΔN", w=54)
                     txt(288, 50, f"{d['dn']:.5g}", BLUE, w=96, weight=QFont.DemiBold)
                     txt(51, 78, "±ΔR", w=54)
                     txt(130, 78, f"±{d['dR']:.4g}", w=96)
@@ -244,9 +244,9 @@ class Sketch(QWidget):
                     txt(130, 106, f"{d['R']:.6g}", w=96)
                     txt(209, 106, "λ", w=54)
                     txt(288, 106, f"{d['wlTest'] * 1e6:.5g}nm", w=96)
-                    txt(180, 144, f"面形 PV = {d['pv'] * 1e6:.5g} nm（{wave_fraction(d['pv'] / d['wlTest'])}）", w=336)
-                    txt(180, 170, f"技术要求 RMS ≈ {wave_fraction(d['rmsW'])}（{d['rms'] * 1e6:.5g} nm）", TEAL, w=336, weight=QFont.DemiBold)
-                    txt(180, 198, f"ISO 对照  {iso_indication(d, False)}", w=336)
+                    txt(180, 144, f"残余 PV ≈ {d['pv'] * 1e6:.5g} nm（{wave_fraction(d['pv'] / d['wlTest'])}）", w=336)
+                    txt(180, 170, f"表面 RMSi ≈ {wave_fraction(d['rmsW'])}（{d['rms'] * 1e6:.5g} nm）", TEAL, w=336, weight=QFont.DemiBold)
+                    txt(180, 198, f"ISO 对照  {iso_indication(d, False)}", w=336, size=12 if d["rmsInput"] else 15)
                     txt(180, 226, f"按假设 PV/RMS = {d['kpr']:.4g} 估算 · 单位 mm", w=336, size=13)
                 else:
                     separate = self.model == 2
@@ -260,7 +260,12 @@ class Sketch(QWidget):
                     p.drawRoundedRect(QRectF(24, 42, 312, 44), 8, 8)
                     p.setBrush(Qt.NoBrush)
                     callout_size = 18 if len(callout) <= 22 else 15 if len(callout) <= 28 else 13
-                    txt(180, 64, callout, accent, w=300, size=callout_size, weight=QFont.DemiBold)
+                    if " RMSi " in callout:
+                        power, rms_limit = callout.split(" RMSi ")
+                        txt(180, 54, power, accent, w=300, size=14)
+                        txt(180, 74, "RMSi " + rms_limit, accent, w=300, size=14)
+                    else:
+                        txt(180, 64, callout, accent, w=300, size=callout_size, weight=QFont.DemiBold)
                     if separate:
                         txt(180, 110, f"半径尺寸  R = {d['R']:.7g} ± {d['dR']:.5g} mm", GOLD, w=336)
                     else:
@@ -269,7 +274,7 @@ class Sketch(QWidget):
                     txt(180, 152, f"N = {d['N']:.5g}    ΔN = {d['dn']:.5g} 条纹", w=336)
                     txt(180, 178, f"RMS ≈ {wave_fraction(d['rmsW'])}（{d['rms'] * 1e6:.5g} nm, k = {d['kpr']:.4g}）", w=336)
                     txt(180, 204, f"Ø{d['D']:.5g} mm    λ = {d['wlTest'] * 1e6:.5g} nm", w=336)
-                    txt(180, 230, "RMS 仅供估算 · 请另注有效口径", w=336, size=13)
+                    txt(180, 230, "ΔN 与 PV 仅供估算 · 请另注检测直径" if d["rmsInput"] else "RMS 仅供估算 · 请另注检测直径", w=336, size=13)
             elif k == "dof":
                 txt(180, 22, f"超焦距 H = {d['H'] / 1000:.5g} m    W = F/{d['W']:.4g}", w=336)
                 line(24, 76, 336, 76, ink, 1)
@@ -290,7 +295,7 @@ class Sketch(QWidget):
                 line(36, 156, 324, 156, ink, 1)
                 txt(180, 180, f"像方焦深  ±{d['dofImgHalf'] * 1000:.4g} μm（全 {d['dofImg'] * 1000:.4g} μm）", w=336)
                 txt(180, 206, f"调焦行程 Δv = {d['ext']:.5g} mm    |m| = {d['m']:.4g}", w=336)
-                txt(180, 232, "薄透镜近似 · 瞳倍率 = 1 · 未计主面间距", w=336, size=13)
+                txt(180, 232, "前主面物距 s · 物体至像面 ∞" if not m.isfinite(d["sensorDist"]) else f"前主面物距 s · 物体至像面 {d['sensorDist']/1000:.6g} m", w=336, size=13)
             elif k == "wavefront":
                 count = d["N"]
                 bow = min(68, 14 * count)
@@ -485,18 +490,73 @@ class Sketch(QWidget):
             p.end()
 
 
+class InteractiveViewBox(pg.ViewBox):
+    """Smooth left-drag pan, right-drag box zoom, wheel zoom, and double-click reset."""
+
+    resetRequested = Signal()
+
+    def __init__(self, *args, **kwargs):
+        kwargs.setdefault("enableMenu", False)
+        super().__init__(*args, **kwargs)
+        self.setMouseMode(pg.ViewBox.PanMode)
+        self._zoom_rect = None
+
+    def mouseDragEvent(self, ev, axis=None):
+        if ev.button() == Qt.RightButton:
+            ev.accept()
+            if ev.isFinish():
+                start = ev.buttonDownPos()
+                end = ev.pos()
+                if self.rbScaleBox is not None:
+                    self.rbScaleBox.hide()
+                if abs(end.x() - start.x()) >= 4 and abs(end.y() - start.y()) >= 4:
+                    p1 = self.mapToView(start)
+                    p2 = self.mapToView(end)
+                    x0, x1 = sorted((p1.x(), p2.x()))
+                    y0, y1 = sorted((p1.y(), p2.y()))
+                    if x1 > x0 and y1 > y0:
+                        self.setRange(QRectF(x0, y0, x1 - x0, y1 - y0), padding=0.0)
+            else:
+                self.updateScaleBox(ev.buttonDownPos(), ev.pos())
+            return
+        super().mouseDragEvent(ev, axis=axis)
+
+    def mouseDoubleClickEvent(self, ev):
+        if ev.button() == Qt.LeftButton:
+            ev.accept()
+            self.resetRequested.emit()
+            return
+        super().mouseDoubleClickEvent(ev)
+
+
 class Plot(pg.PlotWidget):
     def __init__(self):
-        super().__init__(background=None)
+        vb = InteractiveViewBox()
+        super().__init__(background=None, viewBox=vb)
+        self.vb = vb
+        self.vb.resetRequested.connect(self.reset_view)
         self.setMinimumHeight(220)
         self.setMenuEnabled(False)
         self.showGrid(x=True, y=True, alpha=0.18)
+        self.setClipToView(True)
+        self.setDownsampling(auto=True, mode="peak")
+        self._render_cache: dict = {}
+        self._default_range = None
+
+    def reset_view(self) -> None:
+        if self._default_range is not None:
+            xr, yr = self._default_range
+            self.setXRange(xr[0], xr[1], padding=xr[2])
+            self.setYRange(yr[0], yr[1], padding=yr[2])
+        else:
+            self.autoRange()
 
     def render_values(self, key: str, d: dict, dark: bool) -> None:
-        """绘制当前模块的函数曲线。"""
+        """绘制当前模块的函数曲线（带采样缓存，支持拖动平移、右键框选放大与双击复位）。"""
         tok = palette(dark)
         blue, teal, gold = tok["primary"], tok["accent"], tok["warn"]
         self.clear()
+        self._default_range = None
         self.setBackground(tok["surface"])
         for axis in ("bottom", "left"):
             self.getAxis(axis).setTickFont(ui_font(13))
@@ -507,9 +567,16 @@ class Plot(pg.PlotWidget):
             self.getAxis(axis).setTextPen(tok["ink_muted"])
         if not d:
             return
+        if len(self._render_cache) > 64:
+            self._render_cache.clear()
         if key == "steepness":
-            x = np.linspace(0.05, 1, 501)
-            self.plot(x, d["r"] / x, pen=pg.mkPen(blue, width=2))
+            r = d["r"]
+            ckey = ("steepness", round(r, 12))
+            if ckey not in self._render_cache:
+                x = np.linspace(0.05, 1, 501)
+                self._render_cache[ckey] = (x, r / x)
+            x, y = self._render_cache[ckey]
+            self.plot(x, y, pen=pg.mkPen(blue, width=2))
             if d["u"]:
                 self.plot([d["u"]], [d["Rmin"]], symbol="o", symbolBrush=gold)
             self.setLabel(
@@ -517,23 +584,33 @@ class Plot(pg.PlotWidget):
             )
             self.setLabel("left", "|R|min (mm)")
         elif key == "diffraction":
-            x = np.linspace(0, 1, 501)
-            self.plot(
-                x * d["fc"],
-                2 / np.pi * (np.arccos(x) - x * np.sqrt(1 - x * x)),
-                pen=pg.mkPen(blue, width=2),
-            )
+            fc = d["fc"]
+            ckey = ("diffraction", round(fc, 12))
+            if ckey not in self._render_cache:
+                x = np.linspace(0, 1, 501)
+                self._render_cache[ckey] = (
+                    x * fc,
+                    2 / np.pi * (np.arccos(x) - x * np.sqrt(1 - x * x)),
+                )
+            x, y = self._render_cache[ckey]
+            self.plot(x, y, pen=pg.mkPen(blue, width=2))
             self.addLine(x=d["nu"], pen=gold)
             self.addLine(x=d["fNyq"], pen=teal)
             self.setLabel("bottom", "lp/mm · 橙 评价频率 · 绿 Nyquist")
             self.setLabel("left", "MTF")
-            self.setXRange(0, max(d["fc"], d["fNyq"], d["nu"]), padding=0.03)
-            self.setYRange(0, 1, padding=0.04)
+            xmax = max(fc, d["fNyq"], d["nu"])
+            self._default_range = ((0, xmax, 0.03), (0, 1, 0.04))
+            self.reset_view()
             return
         elif key in ("angle", "trig"):
-            x = np.linspace(0, 360, 721)
-            self.plot(x, np.sin(np.deg2rad(x)), pen=pg.mkPen(blue, width=2))
-            self.plot(x, np.cos(np.deg2rad(x)), pen=pg.mkPen(teal, width=2))
+            ckey = ("trig",)
+            if ckey not in self._render_cache:
+                x = np.linspace(0, 360, 721)
+                rad = np.deg2rad(x)
+                self._render_cache[ckey] = (x, np.sin(rad), np.cos(rad))
+            x, s, c = self._render_cache[ckey]
+            self.plot(x, s, pen=pg.mkPen(blue, width=2))
+            self.plot(x, c, pen=pg.mkPen(teal, width=2))
             self.addLine(x=d.get("A", d.get("°")) % 360, pen=gold)
             self.setLabel("bottom", "θ (°)    蓝 sin    绿 cos")
             self.setLabel("left", "函数值")
@@ -542,13 +619,16 @@ class Plot(pg.PlotWidget):
             r = d.get("r", abs(R) * 0.8 if m.isfinite(R) else 1.0)
             if not 1e-100 < r < 1e100:
                 return
-            x = np.linspace(-r, r, 301)
-            q = x / R
-            self.plot(
-                x,
-                x * q / (1 + np.sqrt(np.maximum(0, 1 - q * q))),
-                pen=pg.mkPen(blue, width=2),
-            )
+            ckey = ("sag", round(R, 12) if m.isfinite(R) else "inf", round(r, 12))
+            if ckey not in self._render_cache:
+                x = np.linspace(-r, r, 301)
+                q = x / R
+                self._render_cache[ckey] = (
+                    x,
+                    x * q / (1 + np.sqrt(np.maximum(0, 1 - q * q))),
+                )
+            x, y = self._render_cache[ckey]
+            self.plot(x, y, pen=pg.mkPen(blue, width=2))
             self.setLabel("bottom", "径向坐标 (mm)")
             self.setLabel("left", "矢高 (mm)")
-        self.autoRange()
+        self.reset_view()

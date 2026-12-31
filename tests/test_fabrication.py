@@ -10,6 +10,7 @@ from core.fabrication import (
     irregularity,
     iso_indication,
     drawing_indication,
+    drawing_copy,
     wave_fraction,
 )
 from PySide6.QtWidgets import QApplication, QLabel
@@ -55,7 +56,7 @@ def test_surface_spec_and_indication(radius):
     assert expected["dn"] == pytest.approx(0.2)
     assert expected["rms"] == pytest.approx(15.82e-6)
     assert expected["rmsW"] == pytest.approx(0.025)
-    assert drawing_indication(expected, 0) == f"N={expected['N']:.5g}  ΔN=0.2"
+    assert drawing_indication(expected, 0) == f"N={expected['N']:.10g}  ΔN=0.2"
     assert drawing_indication(expected, 1) == "3/312.5 nm(63.28 nm)"
     assert drawing_indication(expected, 2) == "3/—(63.28 nm)"
     assert iso_indication(expected) == "3/312.5 nm(63.28 nm)"
@@ -80,6 +81,51 @@ def test_surface_spec_and_indication(radius):
     ):
         with pytest.raises(ValueError):
             calculate("surface_spec", base | bad)
+
+
+@pytest.mark.parametrize("sign", [1, -1])
+def test_radius_limits_cover_aperture(sign):
+    seed = REG["surface_spec"].seed
+    with pytest.raises(ValueError, match="检测半径"):
+        calculate("surface_spec", seed | dict(R=sign * 50, D=100))
+    assert calculate("surface_spec", seed | dict(R=sign * 50, D=100, N=0))["dR"] == 0
+
+
+def test_drawing_preserves_measurement_conditions():
+    seed = REG["surface_spec"].seed
+    green = calculate("surface_spec", seed | dict(wlTest=546.07e-6, D=40))
+    assert drawing_copy(green, 0) == "N=2  ΔN=0.1  λ=546.07 nm  D₀=40 mm"
+    for k in (4, 8):
+        v = dict(R=100, D=50, wlTest=632.8e-6, N=2, kpr=k, rms=12.656e-6)
+        d = calculate("surface_spec", v)
+        assert drawing_copy(d, 1) == "3/632.8 nm(—) RMSi < 12.656 nm"
+        assert "ΔN" not in drawing_copy(d, 0)
+        assert d["pv"] == pytest.approx(k * v["rms"])
+
+
+def test_copy_feedback_retries(tmp_path, app, monkeypatch):
+    from PySide6.QtCore import QTimer
+    w = FlowWindow(tmp_path, False)
+    try:
+        ed = w.page
+        before = len(ed.findChildren(QTimer))
+        monkeypatch.setattr("ui.flow.copy_text", lambda _: True)
+        for _ in range(100):
+            ed.copy_main.click()
+        assert len(ed.findChildren(QTimer)) == before + 1
+        assert ed.copy_main.property("copied")
+        monkeypatch.setattr("ui.flow.copy_text", lambda _: False)
+        ed.copy_main.click()
+        assert not ed.copy_main.property("copied")
+        monkeypatch.setattr("ui.editor.copy_text", lambda _: False)
+        ed.all.click()
+        assert not ed.all.property("copied")
+        ed._edit("D", "80")
+        assert "陡面" in ed.feedback.text()
+        ed._edit("D", "200")
+        assert not ed.valid and not ed.copy_main.isEnabled()
+    finally:
+        w.close()
 
 
 def test_drawing_tolerance_flow(tmp_path, app, monkeypatch):
@@ -109,15 +155,14 @@ def test_drawing_tolerance_flow(tmp_path, app, monkeypatch):
         assert w.page.value.raw == "N=2  ΔN=0.1"
         assert w.sketch.model == 0
         w.page.copy_main.click()
-        assert copied[-1] == "N=2  ΔN=0.1"
+        assert copied[-1] == "N=2  ΔN=0.1  λ=632.8 nm  D₀=50 mm"
         w.page._group()
         assert "国标标注\tN=2  ΔN=0.1" in copied[-1]
         assert "RMS ≈ λ/80" in copied[-1]
-        # 切换按 RMS (λ/X) 模式 (N + rmsW -> mode 2) 并输入 1/50
-        w.page.task_buttons[2].click()
-        w.page.options[2].click()
+        # 切换按 RMS (λ/X) 模式 (N + rmsW -> mode 2) 并输入 1/50（正交双排胶囊直达，0 页内面板）
+        w.page.irreg_buttons["rmsW"].click()
         assert w.page.mode == 2
-        assert w.page.caption.text() == "估算国标标注"
+        assert w.page.caption.text() == "国标 RMSi"
         w.page.fields["rmsW"].setFocus()
         w.page.fields["rmsW"].selectAll()
         QTest.keyClicks(w.page.fields["rmsW"], "1/50")
@@ -125,19 +170,27 @@ def test_drawing_tolerance_flow(tmp_path, app, monkeypatch):
         assert w.page.data["rms"] == pytest.approx(12.656e-6)
         # 切换 ISO 3/A(B) 与 ISO 半径另注
         w.page.model_buttons[1].click()
-        assert w.page.value.raw == "3/632.8 nm(50.624 nm)"
+        assert w.page.value.raw == "3/632.8 nm(—) RMSi < 12.656 nm"
         assert w.sketch.model == 1
         w.page.copy_main.click()
-        assert copied[-1] == "3/632.8 nm(50.624 nm)"
+        assert copied[-1] == "3/632.8 nm(—) RMSi < 12.656 nm"
         w.page.model_buttons[2].click()
-        assert w.page.value.raw == "3/—(50.624 nm)"
+        assert w.page.value.raw == "3/—(—) RMSi < 12.656 nm"
         assert w.sketch.model == 2
         w.page.copy_main.click()
-        assert copied[-1] == "3/—(50.624 nm)"
+        assert copied[-1] == "3/—(—) RMSi < 12.656 nm"
         w.page._group()
-        assert "ISO 10110-5\t3/—(50.624 nm)" in copied[-1]
-        next(b for b in w.page.findChildren(QPushButton) if b.text() == "546.1nm").click()
-        assert w.page.data["wlTest"] == pytest.approx(0.0005461)
+        assert "ISO 10110-5\t3/—(—) RMSi < 12.656 nm" in copied[-1]
+        # 验证 rmsInput=True 且 rms == 0 边界分支
+        w.page.fields["rmsW"].setFocus()
+        w.page.fields["rmsW"].selectAll()
+        QTest.keyClicks(w.page.fields["rmsW"], "0")
+        w.page.model_buttons[1].click()
+        assert w.page.value.raw == "3/632.8 nm(0 nm)"
+        w.page.model_buttons[2].click()
+        assert w.page.value.raw == "3/—(0 nm)"
+        next(b for b in w.page.findChildren(QPushButton) if b.text() == "546.07nm").click()
+        assert w.page.data["wlTest"] == pytest.approx(0.00054607)
         for dark in (False, True):
             w._pref("dark", dark)
             w.open_module("surface_spec")

@@ -16,7 +16,7 @@ from core.catalog import REG
 DIRECT = {"angle", "length", "curve"}
 PRIORITY = {
     "surface_spec": "dR N dn dh pv rms rmsW lower upper",
-    "dof": "totalDOF s sNear sFar dofImg ext H dofImgHalf frontDOF backDOF N W m",
+    "dof": "totalDOF s sensorDist sNear sFar dofImg ext H dofImgHalf frontDOF backDOF N W m",
     "curve": "R C", "angle": "° DMS rad", "length": "mm μm nm",
     "trig": "A sin cos tan", "triangle": "h A b k a B",
     "sag": "z R D", "fabrication": "ET CT minT clearT K mass",
@@ -191,8 +191,7 @@ class BenchEditor(Editor):
             self.warn(self._name(k) + "  /  " + msg)
 
     def _copy_primary(self):
-        self._copy(self.main)
-        self._flash_copied(self.copy_main)
+        self._copy_feedback(self.copy_main, self._copy(self.main))
 
     def _flash_copied(self, btn, text="已复制 ✓"):
         super()._flash_copied(btn, text)
@@ -300,29 +299,33 @@ class BenchWindow(Window):
         left.setObjectName("rail")
         left.findChild(QLabel, "sub").hide()
         left_lay = left.layout()
-        left_lay.setSpacing(3)
-        left_lay.setContentsMargins(8, 12, 8, 10)
-        for i, (name, b) in enumerate(self.nav.items()):
-            b.setText("  " + name)
-        # 在常用区与业务区之间、以及业务区与历史/设置之间加入精致分隔线
+        left_lay.setSpacing(2)
+        left_lay.setContentsMargins(10, 12, 10, 10)
+        for name, b in self.nav.items():
+            b.setText(name)
+            b.setIcon(QIcon())
         for anchor in ("镜片公差", "历史记录"):
             idx = left_lay.indexOf(self.nav[anchor])
             if idx > 0:
                 sep = QFrame()
                 sep.setObjectName("divider")
                 left_lay.insertWidget(idx, sep)
-        self.side.setObjectName("scrollBody")
+        self.side.setObjectName("sidePane")
         self.path.setObjectName("sub")
         self.formula.setFont(mono_font(14))
-        self.centralWidget().layout().setSpacing(14)
+        self.centralWidget().layout().setContentsMargins(0, 0, 12, 0)
+        self.centralWidget().layout().setSpacing(12)
         self.tabs.setSpacing(2)
         self.open_module(self.key)
         self._theme()
 
-    def open_module(self, k):
-        super().open_module(k)
+    def open_module(self, k, *, asphere=False):
+        super().open_module(k, asphere=asphere)
         for tab in self.tabs.parentWidget().findChildren(QPushButton):
-            tab.setObjectName("active" if tab.toolTip() == REG[k].title else "tab")
+            is_cur = (tab.toolTip() == self.title.text()) or (
+                asphere and tab.text() == "矢高"
+            )
+            tab.setObjectName("active" if is_cur else "tab")
             tab.style().unpolish(tab)
             tab.style().polish(tab)
 
@@ -334,10 +337,9 @@ class BenchWindow(Window):
         from .bench_style import sheet
         tok = palette(self.cfg["dark"])
         css = sheet(self.cfg["dark"])
-        color = tok["ink_muted"]
-        codes = [0xE80F, 0xE734, 0xE8A5, 0xE91B, 0xE81E, 0xE722, 0xE8EF, 0xE81C, 0xE713]
-        for b, code in zip(self.nav.values(), codes):
-            b.setIcon(glyph(code, color))
+        # Anti-AI-Slop: no decorative icons beside every nav label; keep only functional copy/check icons.
+        for b in self.nav.values():
+            b.setIcon(QIcon())
         copy_icon = glyph(0, tok["primary"])
         check_icon = glyph(-1, tok["success"])
         for ed in self.editors.values():
@@ -349,4 +351,6 @@ class BenchWindow(Window):
                 b.setAccessibleName("复制" + ed._name(k))
         self.setStyleSheet(css)
         self.mini.setStyleSheet(css)
+        if hasattr(self, "asphere"):
+            self.asphere.refresh_theme()
         self._changed()

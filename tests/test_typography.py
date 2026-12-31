@@ -92,8 +92,8 @@ def test_readout_spacing(app,tmp_path):
 
 def test_mono_cjk_copy_feedback_and_home_search(app, tmp_path, monkeypatch):
     copied = []
-    monkeypatch.setattr("ui.flow.copy_text", copied.append)
-    monkeypatch.setattr("ui.editor.copy_text", copied.append)
+    monkeypatch.setattr("ui.flow.copy_text", lambda text: copied.append(text) is None)
+    monkeypatch.setattr("ui.editor.copy_text", lambda text: copied.append(text) is None)
     w = FlowWindow(tmp_path, False)
     try:
         assert not w.notice.isVisible()
@@ -107,7 +107,7 @@ def test_mono_cjk_copy_feedback_and_home_search(app, tmp_path, monkeypatch):
         assert "SimSun" not in glyph_families(w.page.fields["tan"].font(), "无定义")
         w.open_module("surface_spec")
         w.page.copy_main.click()
-        assert copied[-1] == "N=2  ΔN=0.1"
+        assert copied[-1] == "N=2  ΔN=0.1  λ=632.8 nm  D₀=50 mm"
         assert w.page.copy_main.property("copied") is True
         w.page.all.click()
         assert "国标标注\tN=2  ΔN=0.1" in copied[-1]

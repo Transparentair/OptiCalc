@@ -171,7 +171,7 @@ def field(size: float, distance: float) -> float:
 
 
 def detector(v: dict[str, float], finite: bool = False) -> dict:
-    """nx,ny 为像素数，px,py 为像元，L 为物距。给 f 或一个视场、采样或光圈约束反求 f。"""
+    """nx,ny 为像素数，px,py 为像元，L 为物距。给 f 或一个视场、采样或 F 数约束反求 f。"""
     require(all(x > 0 for x in v.values()), "探测器和光路参数均须为正")
     v = v.copy()
     for axis, size, freq in [("x", "w", "fx"), ("y", "height", "fy")]:

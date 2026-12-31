@@ -26,7 +26,7 @@ class Module:
 
 REG = {}
 INFINITE = frozenset(
-    "R R1 R2 Ra Rb Rmin f f1 f2 BFL FFL TTL fts s sFar frontDOF backDOF totalDOF".split()
+    "R R1 R2 Ra Rb Rmin f f1 f2 BFL FFL TTL fts s sensorDist sFar frontDOF backDOF totalDOF".split()
 )
 
 
@@ -103,7 +103,7 @@ register(
     "镜片公差",
     """R:标称半径_R:mm D:检测直径_D₀:mm wlTest:检测波长_λ:nm kpr:假设_PV/RMS:
     N:光圈_N（条纹）: dn:局部光圈_ΔN（δN）: dR:半径公差_±ΔR:mm
-    dh:功率偏差_A（SAG）:nm pv:残余_PV_B（IRR）:nm
+    dh:Power_A（SAG）:nm pv:残余_PV_B（IRR）:nm
     rms:表面_RMS（估算）:nm rmsW:表面_RMS_(λ):
     lower:半径下限:mm upper:半径上限:mm""",
     [
@@ -114,10 +114,10 @@ register(
     dict(R=100.0, D=50.0, wlTest=0.0006328, kpr=4.0, N=2.0, dn=0.1),
     surface_spec,
     "ΔR ≈ 4Nλ(R/D)²    A = Nλ/2    B = ΔNλ/2\nRMS ≈ B / k    3/A(B)",
-    "默认按国标 GB/T 13323 预览 N、ΔN（δN）、±ΔR、有效口径 D₀ 及 RMS 波数（如 λ/50，可直接输入 1/50）。也可切换 ISO 10110-5 的 3/A(B) 或「ISO 半径另注」3/—(B)。\n半径换算限近轴、小偏差。PV 看极差，RMS 还取决于偏差分布；涉及 RMS 的换算仅供估算，示例 k=4 非标准规定，验收须按实测面形评定。",
+    "默认按国标 GB/T 13323 预览 N、ΔN（δN）、±ΔR、检测直径 D₀ 及 RMS 波数（如 λ/50，可直接输入 1/50）。也可切换 ISO 10110-5 的 3/A(B) 或「ISO 半径另注」3/—(B)。\n国标复制附波长和检测直径。ΔN 按等效条纹计。输入 RMS 时独立标注 RMSi，估算 PV 不作验收限。半径换算限近轴、小偏差。PV 看极差，RMS 还取决于偏差分布；涉及 RMS 的换算仅供估算，示例 k=4 非标准规定，验收须按实测面形评定。",
     models=("国标 N / ΔN", "ISO 3/A(B)", "ISO 半径另注"),
     presets=(
-        ("wlTest", "546.1nm", "546.1nm"),
+        ("wlTest", "546.07nm", "546.07nm"),
         ("wlTest", "587.6nm", "587.6nm"),
         ("wlTest", "632.8nm", "632.8nm"),
         ("wlTest", "532nm", "532nm"),
@@ -165,7 +165,7 @@ register(
     "镜片几何",
     """R1:前表面半径_R1:mm R2:后表面半径_R2:mm D:机械外径_D:mm CA:通光直径_CA:mm CT:中心厚度_CT:mm ET:边缘厚度_ET:mm
  d1:前夹头直径_d1:mm d2:后夹头直径_d2:mm K:定心系数_K: clamp:接触法线夹角:°
- angle1:前缘陡度角:° angle2:后缘陡度角:° slope1:前缘斜率绝对值: slope2:后缘斜率绝对值: ratio1:前缘陡度比: ratio2:后缘陡度比:
+ angle1:前缘法线角:° angle2:后缘法线角:° slope1:前缘斜率绝对值: slope2:后缘斜率绝对值: ratio1:前缘陡度比: ratio2:后缘陡度比:
  caAngle1:通光边角_前:° caAngle2:通光边角_后:° caRatio1:通光陡度比_前: caRatio2:通光陡度比_后: z1:前面矢高:mm z2:后面矢高:mm clearT:通光边厚:mm minT:最小厚度:mm land:单侧留边:mm aspect:外径_/_中厚: edgeAspect:外径_/_边厚:
  rho:玻璃密度:g/cm³ volume:净体积:cm³ mass:估计质量:g""",
     [base_lens + ("CT",), base_lens + ("ET",)],
@@ -208,30 +208,8 @@ register(
     "g = t₀ + zᵦ − zₐ",
     "采用球面近顶点分支。隔圈高度按接触直径计算。轴上间隔与边缘间隙均须大于零。",
 )
-register(
-    "curve",
-    "曲率与曲率半径",
-    "镜片几何",
-    rc,
-    ["R", "C"],
-    dict(R=100.0),
-    _curve,
-    "C = 1 / R",
-    "光轴向右为正。曲率中心位于顶点右侧时，R > 0。平面对应 R = ∞、C = 0。半径可输入 INF 或 ∞。",
-)
 
 # 3. 几何光学
-register(
-    "aperture",
-    "焦距、口径与 F 数",
-    "几何光学",
-    "f:有效焦距_f:mm P:入瞳直径_D:mm N:标称_F#: M:倍率绝对值: W:工作_F#:",
-    [tuple(s + "M") for s in ["fP", "fN", "PN", "fW", "PW"]],
-    dict(f=2000.0, P=100.0, M=0.0),
-    lambda v, i: aperture(v),
-    "N = f / D\nNw ≈ N (1 + |m|)",
-    "D 为入瞳直径。模型假定空气中近轴成像、实像倒立、瞳倍率为 1。物体位于无限远时，倍率取 0。有限共轭时，输入实际倍率的绝对值。\n常用成像范围为 F/1.4 至 F/8。F 数小于 1.2 时对像差较敏感，大于 11 时衍射影响增大。",
-)
 register(
     "lens_power",
     "单片光焦度与弯曲因子",
@@ -317,10 +295,21 @@ register(
     ("远场近似", "有限共轭 · 薄透镜"),
 )
 register(
+    "aperture",
+    "焦距、口径与 F 数",
+    "成像与衍射",
+    "f:有效焦距_f:mm P:入瞳直径_D:mm N:标称_F#: M:倍率绝对值: W:工作_F#:",
+    [tuple(s + "M") for s in ["fP", "fN", "PN", "fW", "PW"]],
+    dict(f=2000.0, P=100.0, M=0.0),
+    lambda v, i: aperture(v),
+    "N = f / D\nNw ≈ N (1 + |m|)",
+    "D 为入瞳直径。模型假定空气中近轴成像、实像倒立、瞳倍率为 1。物体位于无限远时，倍率取 0。有限共轭时，输入实际倍率的绝对值。\n常用成像范围为 F/1.4 至 F/8。F 数小于 1.2 时对像差较敏感，大于 11 时衍射影响增大。",
+)
+register(
     "dof",
     "镜头景深、焦深与最近对焦",
     "成像与衍射",
-    """f:有效焦距_f:mm N:标称_F#: c:允许弥散圆_c:μm s:对焦物距_s:m ext:调焦行程_Δv:mm
+    """f:有效焦距_f:mm N:标称_F#: c:允许弥散圆_c:μm s:前主面物距_s:m sensorDist:物体至像面距离:m ext:调焦行程_Δv:mm
     H:超焦距_H:m sNear:近景深距离:m sFar:远景深距离:m frontDOF:前景深:m backDOF:后景深:m totalDOF:总景深_DOF:m
     dofImgHalf:单侧焦深_±δv:μm dofImg:全焦深_2δv:μm m:放大率_|m|: W:工作_F#:""",
     [
@@ -331,8 +320,8 @@ register(
     ],
     dict(f=50.0, N=4.0, c=0.01, s=2000.0),
     design.dof,
-    "H = f²/(Nc) + f    MOD = f²/Δv + f\nW = N(1 + |m|)    2δv = 2Wc",
-    "采用空气中薄透镜近轴模型（瞳倍率 = 1），未计主面间距 HH′。允许弥散圆 c 常取 1–2 倍像元尺寸，或与衍射艾里斑比较。\n整体调焦时，给定最大调焦伸出量 Δv（相对无穷远焦面），求得的对焦物距即为最近对焦距离 MOD；对焦物距输入 INF 表示对焦无穷远，此时近景深为 f²/(Nc)。",
+    "H = f²/(Nc) + f    s = f²/Δv + f\nW = N(1 + |m|)    2δv = 2Wc",
+    "采用空气中薄透镜近轴模型（瞳倍率 = 1），未计主面间距 HH′。允许弥散圆 c 常取 1–2 倍像元尺寸，或与衍射艾里斑比较。\n整体调焦时，给定最大调焦伸出量 Δv（相对无穷远焦面），最近物距 s 从前主面起算。物体至像面距离约为 s + f + Δv；对焦物距输入 INF 表示对焦无穷远，此时近景深为 f²/(Nc)。",
     presets=(
         ("c", "5μm", "5um"),
         ("c", "10μm", "10um"),
@@ -378,6 +367,17 @@ register(
     "长度可为正或负。单位可附在数值后，如 532 nm 或 0.6328 μm。图中显示各单位下读数绝对值的十进制数量级。",
 )
 register(
+    "curve",
+    "曲率与曲率半径",
+    "基础换算",
+    rc,
+    ["R", "C"],
+    dict(R=100.0),
+    _curve,
+    "C = 1 / R",
+    "光轴向右为正。曲率中心位于顶点右侧时，R > 0。平面对应 R = ∞、C = 0。半径可输入 INF 或 ∞。",
+)
+register(
     "angle",
     "角度转换",
     "基础换算",
@@ -417,3 +417,50 @@ register(
     "普通模式下，边长为正，α 和 β 均为锐角。有向坡度模式须指定高度差 b、倾角 α 或斜率 k 中的至少一项。向下时 b、α、k 为负，β 为正。",
     ("普通三角形", "有向坡度"),
 )
+
+
+SEARCH_ALIASES: dict[str, str] = {
+    "surface_spec": "面形公差 国标 gb/t 13323 13323 iso 10110 iso10110 样板 光圈 局部光圈 δn Δn sag irr power rmsi 半径公差",
+    "wavefront": "波前换算 光圈 pv rms opd 光程差 透射 反射 strehl 斯特列尔 检测波长 工作波长",
+    "sag": "矢高 球面矢高 球面曲率 半径反算 边缘法线角 sag sphere",
+    "asphere": "非球面 偶次非球面 矢高 bfs best fit sphere 最佳拟合球面 基础球面偏离 拟合残差 去除量 去除体积 zemax evenasph 侧视图 矢高表 批量 zip",
+    "fabrication": "镜片加工 中厚 边厚 ct et 定心 机械定心 夹头 留边 径厚比 体积 质量",
+    "steepness": "陡度 陡度比 陡度边界 最小半径 最大曲率 标准镜 f#ts 工艺红线 caf2 duv",
+    "airgap": "空气间隔 隔圈 隔圈高度 边缘间隙 轴上间隔 碰镜 检查",
+    "curve": "曲率 曲率半径 倒数 平面 inf curvature radius",
+    "aperture": "f数 f/# 焦距 口径 入瞳 工作f数 标称f数 倍率 aperture f-number",
+    "lens_power": "单片 光焦度 弯曲因子 主面 后截距 前截距 bfl ffl 薄透镜 厚透镜",
+    "doublet": "双组 组合焦距 gullstrand 主面距 总长 ttl 远摄比 无焦",
+    "achromat": "消色差 双胶合 阿贝数 光焦度分配",
+    "plate": "平行平板 焦移 横移 光程 斜程",
+    "camera": "探测器 视场 fov ifov gsd nyquist 奈奎斯特 覆盖范围 靶面 像元 反算焦距 有限共轭 远场",
+    "dof": "景深 焦深 几何焦深 超焦距 最近对焦 mod 调焦行程 弥散圆 物距 物体至像面距离",
+    "diffraction": "衍射 采样 艾里斑 airy 瑞利焦深 截止频率 nyquist 奈奎斯特 mtf strehl 斯特列尔",
+    "length": "长度 单位换算 mm cm m um μm nm inch 英寸 微米 纳米",
+    "angle": "角度 单位换算 dms 度分秒 弧度 毫弧度 微弧度 角分 角秒 rad mrad urad μrad arcsec arcmin",
+    "trig": "三角函数 反三角 sin cos tan asin acos atan atan2 坐标 象限 周期解",
+    "triangle": "直角三角形 坡度 有向坡度 倾角 斜率 勾股 斜边",
+}
+
+
+def search_matches(keyword: str, candidates: list[str] | None = None) -> list[str]:
+    """按标题、分类、公式、字段名与工程别名检索模块键（含 asphere）。"""
+    kw = keyword.strip().lower()
+    pool = list(candidates) if candidates is not None else [*REG.keys(), "asphere"]
+    if not kw:
+        return pool
+    hits = []
+    for k in pool:
+        if k == "asphere":
+            hay = "偶次非球面矢高 镜片几何 z = q(c,k,r) + Σ a2n r2n " + SEARCH_ALIASES["asphere"]
+        elif k in REG:
+            m = REG[k]
+            field_text = " ".join(f"{fk} {name}" for fk, (name, _) in m.labels.items())
+            hay = " ".join(
+                (k, m.title, m.category, m.formula, field_text, SEARCH_ALIASES.get(k, ""))
+            ).lower()
+        else:
+            continue
+        if kw in hay:
+            hits.append(k)
+    return hits

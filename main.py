@@ -45,6 +45,23 @@ def main() -> int:
                         assert len(win.chart.listDataItems()) > 0
                     assert not win.grab().isNull()
                 win.open_module("sag")
+                win.open_asphere()
+                assert win.asphere.data.shape == (101, 12)
+                win.asphere.mode.setCurrentIndex(2)
+                win.asphere.calculate()
+                assert win.asphere.result.volume > 0
+                assert win.asphere.window() is win
+                win.asphere.switch(2)
+                win.asphere.factor.setValue(5)
+                assert not win.asphere.section.image().isNull()
+                from core.zemax_paste import prescription
+                from ui.asphere_export import double_chart
+                from ui.asphere_batch import export_zip
+                sample = "R=100\nD=50\nK=-1\nA4=0"
+                assert prescription(sample)[1].D == 50
+                assert double_chart(win.asphere.result,win.asphere.mode.currentText(),win.asphere.weights.currentText()).width()==2200
+                assert export_zip(Path(tmp.name) / "batch.zip", [("s1", sample)], 0, -1, 0) == 1
+                win.open_module("sag")
                 win.page.clear()
                 win.page._edit("D", "100")
                 win.page._edit("z", "10")
@@ -64,9 +81,14 @@ def main() -> int:
                 assert win.key == "surface_spec"
                 assert win.editors["surface_spec"].data["dh"] > 0
                 assert win.editors["surface_spec"].data["rmsW"] > 0
+                win.page.activate(2)
+                win.page.change_model(1)
+                assert "RMSi <" in win.page.value.raw
+                win.page.reset()
                 win._go("成像与衍射")
                 assert win.key == "camera"
                 assert win.editors["dof"].data["totalDOF"] > 0
+                assert win.editors["dof"].data["sensorDist"] > win.editors["dof"].data["s"]
                 win._go("基础换算")
                 assert win.key == "length"
                 win.toggle()
@@ -79,6 +101,8 @@ def main() -> int:
                 win.close()
                 app.exit(0)
             except Exception:
+                import traceback
+                traceback.print_exc()
                 app.exit(2)
 
         QTimer.singleShot(350, verify)

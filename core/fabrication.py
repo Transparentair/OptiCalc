@@ -19,11 +19,12 @@ def radius_tolerance(v: dict[str, float], model: int = 0) -> dict:
     require(dh >= 0, "光圈数和公差幅值不能为负")
     delta = 8 * dh * (R / D) ** 2
     require(delta < abs(R), "公差达到标称半径，超出小偏差近似范围")
+    require(abs(R) - delta >= D / 2, "公差范围内的最小 |R| 小于检测半径，请减小口径或公差")
     return dict(dR=delta, lower=R - delta, upper=R + delta, dh=dh, N=2 * dh / wl)
 
 
 def irregularity(v: dict[str, float], model: int = 0) -> dict:
-    """去除功率后的表面高度。ΔN（δN）按等效条纹间距定义，rmsW 为表面 RMS 波数（λ）。"""
+    """去除 Power 后的表面高度。ΔN（δN）按等效条纹间距定义，rmsW 为表面 RMS 波数（λ）。"""
     wl, ratio = v["wlTest"], v["kpr"]
     require(wl > 0, "检测波长须为正")
     require(ratio >= 2, "去均值的残余面形要求 PV/RMS ≥ 2")
@@ -41,13 +42,17 @@ def irregularity(v: dict[str, float], model: int = 0) -> dict:
 
 
 def surface_spec(v: dict[str, float], model: int = 0) -> dict:
-    """同一球面、同一评价口径和波长。独立给定功率与去功率残余面形。"""
-    return radius_tolerance(v) | irregularity(v)
+    """同一球面、同一评价口径和波长。独立给定 Power 与去 Power 残余面形。"""
+    return radius_tolerance(v) | irregularity(v) | {
+        "rmsInput": "rms" in v or "rmsW" in v,
+    }
 
 
 def iso_indication(data: dict, separate_radius: bool = False) -> str:
-    """按表面高度 nm 标注，不附加未指定的 C 或 RMSi。"""
+    """RMSi 预算独立标注，不把 k 倍估算值变成 PV 验收限。"""
     power = "—" if separate_radius else f"{data['dh'] * 1e6:.10g} nm"
+    if data.get("rmsInput") and data["rms"] > 0:
+        return f"3/{power}(—) RMSi < {data['rms'] * 1e6:.10g} nm"
     return f"3/{power}({data['pv'] * 1e6:.10g} nm)"
 
 
@@ -63,8 +68,17 @@ def wave_fraction(waves: float) -> str:
 def drawing_indication(data: dict, model: int = 0) -> str:
     """model=0 为国标 N/ΔN，model=1 为 ISO 3/A(B)，model=2 为 ISO 半径另注 3/—(B)。"""
     if model == 0:
-        return f"N={data['N']:.5g}  ΔN={data['dn']:.5g}"
+        if data.get("rmsInput"):
+            return f"N={data['N']:.10g}  RMSi={data['rms'] * 1e6:.10g} nm"
+        return f"N={data['N']:.10g}  ΔN={data['dn']:.10g}"
     return iso_indication(data, separate_radius=(model == 2))
+
+
+def drawing_copy(data: dict, model: int) -> str:
+    text = drawing_indication(data, model)
+    if model == 0:
+        text += f"  λ={data['wlTest'] * 1e6:.10g} nm  D₀={data['D']:.10g} mm"
+    return text
 
 
 def edge_geometry(radius: float, diameter: float) -> dict:

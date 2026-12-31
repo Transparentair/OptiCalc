@@ -353,6 +353,7 @@ def dof(v: dict[str, float], model: int = 0) -> dict:
         ext=ext,
         H=H,
         sNear=s_near,
+        sensorDist=s + f + ext,
         sFar=s_far,
         frontDOF=front_dof,
         backDOF=back_dof,

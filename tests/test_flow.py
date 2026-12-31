@@ -44,6 +44,24 @@ def type_value(e, k, s):
 
 
 def choose(e, i):
+    if e.is_spec:
+        pair = e.mod.modes[i]
+        e.power_buttons[pair[-2]].click()
+        e.irreg_buttons[pair[-1]].click()
+        assert e.mode == i
+        return
+    if e.is_wf:
+        return
+    if e.key == "trig" and i == 1:
+        # Legacy mode=1 (rad) is merged into mode=0 in UI; test via restore compatibility.
+        e.activate(1)
+        return
+    if e.key == "steepness":
+        pair = e.mod.modes[i]
+        if "r" in pair:
+            e.rad_btn.click()
+        elif "D" in pair:
+            e.diam_btn.click()
     task = next(j for j, (_, modes) in enumerate(e.tasks) if i in modes)
     assert e.task_buttons[task].isVisible()
     e.task_buttons[task].click()
@@ -62,7 +80,9 @@ def test_visible_modes(key, app):
     app.processEvents()
     assert not ed.choice.isVisible() and not ed.goal.isVisible() and not ed.model.isVisible()
     if key in TASKS:
-        assert sorted(i for _, indices in ed.tasks for i in indices) == list(range(len(m.modes)))
+        covered = sorted(i for _, indices in ed.tasks for i in indices)
+        expected_idx = [i for i in range(len(m.modes)) if not (key == "trig" and i == 1)]
+        assert covered == expected_idx
     for model in range(len(m.models) or 1):
         expected = calculate(key,m.seed,model)
         for i,pair in enumerate(m.modes):
@@ -76,8 +96,10 @@ def test_visible_modes(key, app):
                 assert key == "triangle"
                 assert not ed.candidates(set(pair))
                 continue
-            if key in TASKS:
-                choose(ed,i)
+            if key == "trig" and i == 1:
+                continue
+            if key in TASKS or ed.is_spec or ed.is_wf:
+                choose(ed, i)
             for k in reversed(pair):
                 unit = ed.units[k].currentText()
                 value = show(expected[k],unit,15)
@@ -169,13 +191,16 @@ def test_pending_controls_and_geometry(app):
         for i, (_, modes) in enumerate(ed.tasks):
             ed.task_buttons[i].click()
             app.processEvents()
-            if len(modes)>1:
+            if ed.pending:
                 assert not ed.all.isEnabled() and not ed.copy_main.isEnabled()
-                buttons=list(ed.options.values())
-                assert all(b.height()>=30 for b in buttons)
-                assert all(not b.geometry().intersects(c.geometry())
-                           for j,b in enumerate(buttons) for c in buttons[:j])
-                QTest.keyClick(ed,Qt.Key_Escape)
+                buttons = list(ed.options.values())
+                assert all(b.height() >= 30 for b in buttons)
+                assert all(
+                    not b.geometry().intersects(c.geometry())
+                    for j, b in enumerate(buttons)
+                    for c in buttons[:j]
+                )
+                QTest.keyClick(ed, Qt.Key_Escape)
                 if ed.pending:
                     ed.cancel()
                 assert ed.valid and ed.all.isEnabled()

@@ -15,6 +15,9 @@ def test_modes(k):
                 continue
             d = calculate(k, {j: expected[j] for j in mode}, i)
             for j, x in expected.items():
+                if k == "surface_spec" and j == "rmsInput":
+                    assert d[j] is bool({"rmsW", "rms"}.intersection(mode))
+                    continue
                 assert d[j] == pytest.approx(x, rel=1e-11), (mode, j, d)
 
 

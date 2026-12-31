@@ -9,11 +9,12 @@ from PySide6.QtWidgets import QLabel
 
 
 @lru_cache(maxsize=1)
-def faces():
+def _body_face() -> str:
     available = set(QFontDatabase.families())
-    body = next((f for f in ("Source Han Sans SC", "Noto Sans SC", "Microsoft YaHei UI")
-                 if f in available), "Microsoft YaHei")
-    return body, "Segoe UI" if "Segoe UI" in available else body
+    return next(
+        (f for f in ("Source Han Sans SC", "Noto Sans SC", "Microsoft YaHei UI") if f in available),
+        "Microsoft YaHei",
+    )
 
 
 @lru_cache(maxsize=1)
@@ -21,8 +22,14 @@ def mono_face() -> str:
     available = set(QFontDatabase.families())
     return next(
         (f for f in ("JetBrains Mono", "Cascadia Mono", "Consolas") if f in available),
-        faces()[1],
+        _body_face(),
     )
+
+
+@lru_cache(maxsize=1)
+def faces():
+    """Global typography strictly limited to at most 2 font families."""
+    return _body_face(), mono_face()
 
 
 def ui_font(px=14, weight=QFont.Normal):

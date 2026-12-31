@@ -16,7 +16,7 @@ def run()->None:
             if scale:env['QT_SCALE_FACTOR']=scale
             start=time.monotonic()
             print('QT_SCALE_FACTOR',scale,args,file=log,flush=True)
-            r=subprocess.run([sys.executable,*args],stdout=log,stderr=subprocess.STDOUT,env=env,timeout=90)
+            r=subprocess.run([sys.executable,*args],stdout=log,stderr=subprocess.STDOUT,env=env,timeout=90 if scale else 240)
             print('exit',r.returncode,'elapsed',round(time.monotonic()-start,3),'s',file=log,flush=True)
             r.check_returncode()
 

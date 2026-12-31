@@ -31,10 +31,10 @@ assert (dist / "_internal/VERSION").read_text(encoding="utf8").strip() == versio
 manual = [
     Path("README.md"), Path("CHANGELOG.md"), Path("VERSION"),
     *(doc / name for name in ("flow-guide.txt", "typography.txt", "formulas.md",
-                              "roadmap.md", "tests.txt")),
+                              "roadmap.md", "tests.txt", "asphere-sag-plan.md", "asphere-comparison.csv")),
     *sorted((doc / "licenses").glob("*.txt")),
     *(doc / (name + ".png") for name in
-      "angle camera curve diffraction fabrication lens_power mini sag steepness triangle trig".split()),
+      "angle asphere camera curve diffraction fabrication lens_power mini sag steepness triangle trig".split()),
 ]
 assert all(p.is_file() for p in manual)
 _pack(
@@ -78,7 +78,7 @@ sources = [
     Path(name) for name in (
         ".gitattributes .gitignore .github/workflows/ci-release.yml OptiCalc.spec "
         "bootstrap.bat build.bat run.bat main.py optical.ico package_release.py "
-        "requirements.txt screens.py validate.py ui/chevron.svg"
+        "requirements.txt screens.py validate.py pytest.ini ui/chevron.svg ui/chevron-up.svg"
     ).split()
 ]
 for directory in ("core", "ui", "services", "visualization", "tests"):

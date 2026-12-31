@@ -82,6 +82,7 @@ def test_dof_and_mod():
     mod = calculate("dof", dict(f=50.0, N=4.0, c=0.01, ext=5.0))
     assert mod["s"] == pytest.approx(550.0)
     assert mod["m"] == pytest.approx(0.1)
+    assert mod["sensorDist"] == pytest.approx(605)
     long_lens = calculate("dof", dict(f=1200.0, N=8.0, c=0.01, ext=76.6))
     assert long_lens["s"] == pytest.approx(1200.0**2 / 76.6 + 1200.0)
     # 无穷远对焦
@@ -90,6 +91,7 @@ def test_dof_and_mod():
     assert inf_d["sNear"] == pytest.approx(62500.0)
     assert inf_d["frontDOF"] is None and inf_d["backDOF"] is None
     # 超焦距对焦
+    assert math.isinf(inf_d["sensorDist"])
     hyp = calculate("dof", dict(f=50.0, N=4.0, c=0.01, s=62550.0))
     assert hyp["sNear"] == pytest.approx(62500.0 * 62550.0 / 125000.0)
     assert math.isinf(hyp["sFar"]) and math.isinf(hyp["backDOF"]) and math.isinf(hyp["totalDOF"])
@@ -119,7 +121,7 @@ def test_dof_flow_gui(tmp_path, app):
         w.open_module("dof")
         w.page.task_buttons[1].click()
         assert w.page.mode == 1
-        assert w.page.caption.text() == "最近对焦距离"
+        assert w.page.caption.text() == "最近物距（前主面）"
         w.page.task_buttons[0].click()
         next(b for b in w.page.findChildren(QPushButton) if b.text() == "对焦 ∞").click()
         assert math.isinf(w.page.data["s"])
